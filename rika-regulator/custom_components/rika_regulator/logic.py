@@ -1,0 +1,388 @@
+"""Pure regulation logic for RIKA Regulator.
+
+This module has no Home Assistant dependency so it can be unit-tested
+directly. The Home Assistant glue (regulator.py) gathers the inputs,
+calls :func:`decide` and executes the returned commands.
+
+Principle
+---------
+* The stove stays in MANUAL mode (climate ``heat`` + preset ``none``) so
+  the heating power sent by Home Assistant is really applied.
+* Home Assistant is the thermostat: start at ``setpoint - hysteresis``,
+  modulate the power, stop at ``setpoint + hysteresis``.
+* Every command sent is remembered. If the stove changes without a command
+  from Home Assistant (FireNet app, stove panel), the change is reported so
+  the regulator can switch to "FireNet priority" and stop interfering.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field, replace
+
+# --- Stove status values (Rika Firenet integration, old and new names) -------
+
+OFF_STATES = frozenset({"stove_off", "standby", "external_request", "off"})
+IGNITION_STATES = frozenset({"ignition_on", "starting_up", "ignition", "starting"})
+RUNNING_STATES = frozenset({"running"})
+CLEANING_STATES = frozenset({"clean", "big_clean"})
+SHUTDOWN_STATES = frozenset({"burn_off", "burnoff", "shutdown", "cooling"})
+BURNING_STATES = RUNNING_STATES | CLEANING_STATES | IGNITION_STATES
+
+# --- Expected/real stove modes ---------------------------------------------------
+
+MODE_OFF = "off"
+MODE_OFF_COMFORT = "off_comfort"
+MODE_HEAT = "heat"  # manual mode: heat + preset none
+MODE_AUTO = "auto"
+MODE_COMFORT = "comfort"
+OFF_MODES = frozenset({MODE_OFF, MODE_OFF_COMFORT})
+
+# --- Commands ---------------------------------------------------------------------
+
+CMD_POWER = "power"
+CMD_HVAC = "hvac"
+CMD_PRESET = "preset"
+
+# --- Constants ----------------------------------------------------------------------
+
+CLOUD_GRACE_S = 180  # time left to the cloud to report a command sent by HA
+MODULATION_INTERVAL_S = 300  # minimum time between two power changes
+RELAUNCH_RAMP_WIDTH = 0.5  # °C, ramp from power_max to relaunch power
+LARGE_OVERSHOOT = 0.5  # stop even before the minimum run time above high + this
+RATE_LIMIT = 3.0  # °C/h, clamp of the temperature rate
+POWER_FLOOR = 30  # lowest power the stove accepts
+POWER_STEP = 5
+
+
+# --- Data structures ----------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Settings:
+    """User tunable settings."""
+
+    power_max: float = 80
+    power_min: float = 50
+    anticipation_min: float = 30
+    band: float = 1.0
+    hysteresis: float = 0.5
+    min_run_min: float = 30
+    min_off_min: float = 15
+    startup_power: float = 100
+    startup_min: float = 5
+    relaunch_gap: float = 1.5  # predicted gap giving the relaunch power (°C)
+    relaunch_power: float = 100
+
+
+@dataclass(frozen=True)
+class Inputs:
+    """Snapshot of the world at decision time."""
+
+    now: float
+    room_temp: float | None
+    setpoint: float | None
+    rate: float  # °C/h
+    status: str | None
+    hvac: str | None
+    preset: str | None
+    power: float | None
+    boost: bool = False
+
+
+@dataclass(frozen=True)
+class Memory:
+    """What Home Assistant last asked the stove (persisted)."""
+
+    expected_mode: str | None = None
+    expected_power: float | None = None
+    last_command: float = 0.0
+    last_power_command: float = 0.0
+    last_start: float = 0.0
+    last_stop: float = 0.0
+    running_since: float = 0.0
+
+
+@dataclass
+class Decision:
+    """Result of :func:`decide`."""
+
+    memory: Memory
+    commands: list[tuple[str, object]] = field(default_factory=list)
+    firenet_detected: bool = False
+    reason: str = ""
+
+
+# --- Helpers ---------------------------------------------------------------------------
+
+
+def clamp(value: float, low: float, high: float) -> float:
+    """Clamp ``value`` between ``low`` and ``high``."""
+    return max(low, min(high, value))
+
+
+def round_power(value: float) -> int:
+    """Round a power to the stove step and accepted range."""
+    value = clamp(value, POWER_FLOOR, 100)
+    return int(round(value / POWER_STEP) * POWER_STEP)
+
+
+def real_mode(hvac: str | None, preset: str | None) -> str | None:
+    """Normalise climate state + preset into one mode string."""
+    if hvac in (None, "unknown", "unavailable"):
+        return None
+    preset = (preset or "").lower()
+    if hvac == "off":
+        return MODE_OFF_COMFORT if preset == "comfort" else MODE_OFF
+    if preset == "comfort":
+        return MODE_COMFORT
+    return hvac
+
+
+def off_mode_for(preset: str | None) -> str:
+    """Mode expected after an "off" command (the preset is kept by the stove)."""
+    return MODE_OFF_COMFORT if (preset or "").lower() == "comfort" else MODE_OFF
+
+
+def predicted_temperature(room_temp: float, rate: float, settings: Settings) -> float:
+    """Temperature expected after the anticipation delay."""
+    rate = clamp(rate, -RATE_LIMIT, RATE_LIMIT)
+    return room_temp + rate * settings.anticipation_min / 60
+
+
+def compute_power(
+    room_temp: float,
+    setpoint: float,
+    rate: float,
+    settings: Settings,
+    boost: bool = False,
+) -> int:
+    """Heating power for the current situation.
+
+    * predicted gap >= relaunch_gap: relaunch_power (e.g. in the morning)
+    * predicted gap from relaunch_gap - 0.5 °C: ramp from power_max to
+      relaunch_power
+    * otherwise: linear between power_max and power_min on a band
+      centred on the setpoint (max at setpoint - band/2, min at
+      setpoint + band/2), using the predicted temperature.
+    """
+    if boost:
+        return 100
+    p_max = clamp(settings.power_max, POWER_FLOOR, 100)
+    p_min = min(clamp(settings.power_min, POWER_FLOOR, 100), p_max)
+    band = max(settings.band, 0.1)
+    predicted = predicted_temperature(room_temp, rate, settings)
+    gap = setpoint - predicted
+    relaunch = max(clamp(settings.relaunch_power, POWER_FLOOR, 100), p_max)
+    full_gap = max(settings.relaunch_gap, RELAUNCH_RAMP_WIDTH)
+    ramp_gap = full_gap - RELAUNCH_RAMP_WIDTH
+    if gap >= full_gap:
+        power = relaunch
+    elif gap > ramp_gap and gap > band / 2:
+        power = p_max + (relaunch - p_max) * (gap - ramp_gap) / RELAUNCH_RAMP_WIDTH
+    else:
+        ratio = clamp((setpoint + band / 2 - predicted) / band, 0, 1)
+        power = p_min + (p_max - p_min) * ratio
+    return round_power(power)
+
+
+def resync(inputs: Inputs, memory: Memory) -> Memory:
+    """Take the real stove state as the new reference (no command sent)."""
+    return replace(
+        memory,
+        expected_mode=real_mode(inputs.hvac, inputs.preset),
+        expected_power=inputs.power,
+        last_command=inputs.now,
+    )
+
+
+# --- Decision -----------------------------------------------------------------------------
+
+
+def decide(inputs: Inputs, memory: Memory, settings: Settings) -> Decision:
+    """Decide what to do now. Call only when regulation is active
+    (pilot on, FireNet priority off)."""
+    now = inputs.now
+    mode = real_mode(inputs.hvac, inputs.preset)
+    if (
+        inputs.room_temp is None
+        or inputs.setpoint is None
+        or inputs.power is None
+        or inputs.status in (None, "unknown", "unavailable")
+        or mode is None
+    ):
+        return Decision(memory, reason="missing_data")
+
+    # 0. Nothing remembered yet: the real state becomes the reference.
+    if memory.expected_mode is None:
+        return Decision(resync(inputs, memory), reason="initial_sync")
+
+    mismatch = mode != memory.expected_mode or (
+        memory.expected_power is not None
+        and abs(inputs.power - memory.expected_power) >= 1
+    )
+    if mismatch and now - memory.last_command < CLOUD_GRACE_S:
+        return Decision(memory, reason="waiting_cloud")
+    if mismatch:
+        return Decision(memory, firenet_detected=True, reason="external_change")
+
+    t = inputs.room_temp
+    low = inputs.setpoint - settings.hysteresis
+    high = inputs.setpoint + settings.hysteresis
+    expected = memory.expected_mode
+    status = inputs.status
+
+    # 1. Stop at the high threshold (after the minimum run time).
+    if (
+        expected not in OFF_MODES
+        and t >= high
+        and (
+            now - memory.last_start >= settings.min_run_min * 60
+            or t >= high + LARGE_OVERSHOOT
+        )
+    ):
+        return Decision(
+            replace(
+                memory,
+                expected_mode=off_mode_for(inputs.preset),
+                last_command=now,
+                last_stop=now,
+            ),
+            [(CMD_HVAC, "off")],
+            reason="stop_high_threshold",
+        )
+
+    # 2. Stove left in Auto/Comfort and not burning: switch it off,
+    #    it will be restarted in manual mode at the low threshold.
+    if expected in (MODE_AUTO, MODE_COMFORT) and status not in BURNING_STATES:
+        return Decision(
+            replace(
+                memory,
+                expected_mode=off_mode_for(inputs.preset),
+                last_command=now,
+                last_stop=now,
+            ),
+            [(CMD_HVAC, "off")],
+            reason="stop_not_manual",
+        )
+
+    # 3. Stove in Auto/Comfort while burning: switch to manual.
+    if expected in (MODE_AUTO, MODE_COMFORT):
+        return Decision(
+            replace(memory, expected_mode=MODE_HEAT, last_command=now),
+            [(CMD_HVAC, "heat"), (CMD_PRESET, "none")],
+            reason="to_manual",
+        )
+
+    # 4. Start at the low threshold (or boost), stove fully stopped.
+    start_power = 100 if inputs.boost else round_power(settings.startup_power)
+    if (
+        expected in OFF_MODES
+        and status in OFF_STATES
+        and now - memory.last_stop >= settings.min_off_min * 60
+        and (t <= low or (inputs.boost and t < high))
+    ):
+        return Decision(
+            replace(
+                memory,
+                expected_mode=MODE_HEAT,
+                expected_power=start_power,
+                last_command=now,
+                last_power_command=now,
+                last_start=now,
+            ),
+            [(CMD_POWER, start_power), (CMD_HVAC, "heat"), (CMD_PRESET, "none")],
+            reason="start_low_threshold",
+        )
+
+    # 5. Modulation while running.
+    if expected == MODE_HEAT and status in RUNNING_STATES:
+        target = compute_power(t, inputs.setpoint, inputs.rate, settings, inputs.boost)
+        if (
+            now - memory.running_since >= settings.startup_min * 60
+            and (now - memory.last_power_command >= MODULATION_INTERVAL_S or inputs.boost)
+            and abs(target - inputs.power) >= 1
+        ):
+            return Decision(
+                replace(
+                    memory,
+                    expected_power=target,
+                    last_command=now,
+                    last_power_command=now,
+                ),
+                [(CMD_POWER, target)],
+                reason="modulation",
+            )
+
+    return Decision(memory, reason="idle")
+
+
+# --- Setpoint -------------------------------------------------------------------------------
+
+MODE_SELECT_AUTO = "auto"
+MODE_SELECT_COMFORT = "comfort"
+MODE_SELECT_ECO = "eco"
+MODE_SELECT_REMOTE_WORK = "remote_work"
+MODE_SELECT_AWAY = "away"
+MODE_SELECT_OPTIONS = [
+    MODE_SELECT_AUTO,
+    MODE_SELECT_COMFORT,
+    MODE_SELECT_ECO,
+    MODE_SELECT_REMOTE_WORK,
+    MODE_SELECT_AWAY,
+]
+
+
+@dataclass(frozen=True)
+class Setpoints:
+    """Setpoints of each mode (°C)."""
+
+    comfort: float = 21.0
+    eco: float = 18.0
+    remote_work: float = 21.0
+    away: float = 16.0
+
+
+def active_setpoint(
+    mode: str, schedule_on: bool | None, setpoints: Setpoints
+) -> tuple[float, str]:
+    """Return (setpoint, effective mode). In ``auto`` the schedule decides
+    (on = comfort, off = eco); without a schedule, auto means comfort."""
+    if mode == MODE_SELECT_AUTO:
+        effective = (
+            MODE_SELECT_COMFORT
+            if schedule_on is None or schedule_on
+            else MODE_SELECT_ECO
+        )
+    else:
+        effective = mode
+    value = {
+        MODE_SELECT_COMFORT: setpoints.comfort,
+        MODE_SELECT_ECO: setpoints.eco,
+        MODE_SELECT_REMOTE_WORK: setpoints.remote_work,
+        MODE_SELECT_AWAY: setpoints.away,
+    }.get(effective, setpoints.comfort)
+    return value, effective
+
+
+# --- Temperature rate ------------------------------------------------------------------------
+
+
+def temperature_rate(
+    samples: list[tuple[float, float]], window_s: float = 600, min_span_s: float = 240
+) -> float:
+    """Least-squares slope (°C/h) of (timestamp, temperature) samples in the
+    last ``window_s`` seconds. Returns 0 when there is not enough data."""
+    if not samples:
+        return 0.0
+    end = samples[-1][0]
+    points = [(ts, temp) for ts, temp in samples if end - ts <= window_s]
+    if len(points) < 2 or points[-1][0] - points[0][0] < min_span_s:
+        return 0.0
+    n = len(points)
+    mean_t = sum(p[0] for p in points) / n
+    mean_y = sum(p[1] for p in points) / n
+    num = sum((p[0] - mean_t) * (p[1] - mean_y) for p in points)
+    den = sum((p[0] - mean_t) ** 2 for p in points)
+    if den == 0:
+        return 0.0
+    return round(num / den * 3600, 2)

@@ -1,0 +1,30 @@
+# Example dashboard for RIKA Regulator (entity ids for an integration named "RIKA"
+# added with Home Assistant in English; check yours in Settings > Devices & services).
+type: vertical-stack
+cards:
+  - type: tile
+    entity: sensor.rika_regulator_regulation_state
+  - type: entities
+    title: RIKA Regulator
+    entities:
+      - select.rika_regulator_mode
+      - switch.rika_regulator_regulation
+      - switch.rika_regulator_boost
+      - switch.rika_regulator_firenet_priority
+      - sensor.rika_regulator_active_setpoint
+      - sensor.rika_regulator_calculated_power
+      - sensor.rika_regulator_predicted_temperature
+      - sensor.rika_regulator_temperature_rate
+  - type: entities
+    title: Setpoints
+    entities:
+      - number.rika_regulator_comfort_setpoint
+      - number.rika_regulator_eco_setpoint
+      - number.rika_regulator_remote_work_setpoint
+      - number.rika_regulator_away_setpoint
+  - type: history-graph
+    title: Temperature / setpoint
+    hours_to_show: 24
+    entities:
+      - sensor.rika_regulator_active_setpoint
+      - sensor.rika_regulator_predicted_temperature

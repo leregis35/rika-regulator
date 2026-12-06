@@ -1,0 +1,114 @@
+"""Sensors of RIKA Regulator."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorStateClass,
+)
+from homeassistant.const import PERCENTAGE, UnitOfTemperature
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+
+from . import RikaConfigEntry
+from .const import REGULATION_STATES
+from .entity import RikaRegulatorEntity
+from .regulator import RikaRegulator
+
+
+@dataclass(frozen=True)
+class SensorSpec:
+    key: str
+    icon: str | None
+    value: Callable[[RikaRegulator], Any]
+    unit: str | None = None
+    device_class: SensorDeviceClass | None = None
+    measurement: bool = True
+    attributes: Callable[[RikaRegulator], dict[str, Any]] | None = None
+
+
+def _setpoint_attributes(reg: RikaRegulator) -> dict[str, Any]:
+    if reg.setpoint is None:
+        return {"mode": reg.effective_mode}
+    return {
+        "mode": reg.effective_mode,
+        "low_threshold": round(reg.setpoint - reg.settings.hysteresis, 2),
+        "high_threshold": round(reg.setpoint + reg.settings.hysteresis, 2),
+    }
+
+
+SENSORS = (
+    SensorSpec(
+        "active_setpoint",
+        "mdi:thermometer-check",
+        lambda r: r.setpoint,
+        UnitOfTemperature.CELSIUS,
+        SensorDeviceClass.TEMPERATURE,
+        attributes=_setpoint_attributes,
+    ),
+    SensorSpec(
+        "calculated_power",
+        "mdi:fire",
+        lambda r: r.calculated_power,
+        PERCENTAGE,
+    ),
+    SensorSpec(
+        "predicted_temperature",
+        "mdi:thermometer-chevron-up",
+        lambda r: r.predicted,
+        UnitOfTemperature.CELSIUS,
+        SensorDeviceClass.TEMPERATURE,
+    ),
+    SensorSpec(
+        "temperature_rate",
+        "mdi:chart-line-variant",
+        lambda r: r.rate,
+        "°C/h",
+        attributes=lambda r: {"outdoor_temperature": r.outdoor_temp},
+    ),
+    SensorSpec(
+        "regulation_state",
+        "mdi:information-outline",
+        lambda r: r.regulation_state,
+        device_class=SensorDeviceClass.ENUM,
+        measurement=False,
+        attributes=lambda r: {"stove_status": r.status, "last_decision": r.last_reason},
+    ),
+)
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: RikaConfigEntry,
+    async_add_entities: AddEntitiesCallback,
+) -> None:
+    """Set up the sensors."""
+    async_add_entities(RikaSensor(entry.runtime_data, spec) for spec in SENSORS)
+
+
+class RikaSensor(RikaRegulatorEntity, SensorEntity):
+    """A regulator sensor."""
+
+    def __init__(self, regulator: RikaRegulator, spec: SensorSpec) -> None:
+        super().__init__(regulator, spec.key)
+        self._spec = spec
+        self._attr_icon = spec.icon
+        self._attr_native_unit_of_measurement = spec.unit
+        self._attr_device_class = spec.device_class
+        if spec.device_class == SensorDeviceClass.ENUM:
+            self._attr_options = REGULATION_STATES
+        if spec.measurement:
+            self._attr_state_class = SensorStateClass.MEASUREMENT
+
+    @property
+    def native_value(self) -> Any:
+        return self._spec.value(self._reg)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        return self._spec.attributes(self._reg) if self._spec.attributes else None

@@ -1,0 +1,197 @@
+"""Integration tests: config flow, setup, start command, FireNet detection."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from unittest.mock import patch
+
+from homeassistant import config_entries
+from homeassistant.const import CONF_NAME
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_mock_service,
+)
+
+from custom_components.rika_regulator.const import (
+    CONF_CLIMATE,
+    CONF_POWER,
+    CONF_ROOM_TEMP,
+    CONF_STATUS,
+    DOMAIN,
+)
+
+CLIMATE = "climate.stove"
+POWER = "number.stove_heating_power"
+STATUS = "sensor.stove_stove_status"
+ROOM = "sensor.stove_room_temperature"
+
+DATA = {
+    CONF_NAME: "RIKA",
+    CONF_CLIMATE: CLIMATE,
+    CONF_POWER: POWER,
+    CONF_STATUS: STATUS,
+    CONF_ROOM_TEMP: ROOM,
+}
+
+
+def set_stove(hass: HomeAssistant, *, hvac="off", preset="none", power=50,
+              status="stove_off", room=20.0) -> None:
+    hass.states.async_set(CLIMATE, hvac, {"preset_mode": preset, "target_temp_step": 1})
+    hass.states.async_set(POWER, str(power))
+    hass.states.async_set(STATUS, status)
+    hass.states.async_set(ROOM, str(room), {"device_class": "temperature"})
+
+
+async def setup_entry(hass: HomeAssistant) -> MockConfigEntry:
+    entry = MockConfigEntry(domain=DOMAIN, data=DATA, unique_id=CLIMATE)
+    entry.add_to_hass(hass)
+    with patch("custom_components.rika_regulator.regulator.COMMAND_DELAY_S", 0):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    return entry
+
+
+async def test_config_flow_suggests_rika_entities(hass: HomeAssistant) -> None:
+    config_entry = MockConfigEntry(domain="rika_firenet")
+    config_entry.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=config_entry.entry_id, identifiers={("rika_firenet", "1")}
+    )
+    registry = er.async_get(hass)
+    for domain, object_id in (
+        ("climate", "pce_de_vie"),
+        ("number", "pce_de_vie_heating_power"),
+        ("sensor", "pce_de_vie_pce_de_vie_stove_status"),
+        ("sensor", "pce_de_vie_pce_de_vie_room_temperature"),
+    ):
+        registry.async_get_or_create(
+            domain, "rika_firenet", object_id, suggested_object_id=object_id,
+            device_id=device.id, config_entry=config_entry,
+        )
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    assert result["type"] is FlowResultType.FORM
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_NAME: "RIKA", CONF_CLIMATE: "climate.pce_de_vie"}
+    )
+    assert result["step_id"] == "entities"
+    schema = result["data_schema"].schema
+    defaults = {str(k): k.default() for k in schema if callable(getattr(k, "default", None))}
+    assert defaults[CONF_POWER] == "number.pce_de_vie_heating_power"
+    assert defaults[CONF_STATUS] == "sensor.pce_de_vie_pce_de_vie_stove_status"
+    assert defaults[CONF_ROOM_TEMP] == "sensor.pce_de_vie_pce_de_vie_room_temperature"
+
+    with patch("custom_components.rika_regulator.async_setup_entry", return_value=True):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {
+                CONF_POWER: "number.pce_de_vie_heating_power",
+                CONF_STATUS: "sensor.pce_de_vie_pce_de_vie_stove_status",
+                CONF_ROOM_TEMP: "sensor.pce_de_vie_pce_de_vie_room_temperature",
+            },
+        )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_CLIMATE] == "climate.pce_de_vie"
+
+
+async def test_setup_creates_entities(hass: HomeAssistant) -> None:
+    set_stove(hass)
+    entry = await setup_entry(hass)
+    states = [s.entity_id for s in hass.states.async_all() if "regulator" in s.entity_id]
+    assert "switch.rika_regulator_regulation" in states
+    assert "select.rika_regulator_mode" in states
+    assert "number.rika_regulator_comfort_setpoint" in states
+    assert "sensor.rika_regulator_calculated_power" in states
+    assert hass.states.get("switch.rika_regulator_regulation").state == "off"
+    assert hass.states.get("sensor.rika_regulator_active_setpoint").state == "21.0"
+    assert hass.states.get("sensor.rika_regulator_regulation_state").state == "disabled"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_start_when_cold(hass: HomeAssistant) -> None:
+    set_stove(hass, room=20.0)
+    entry = await setup_entry(hass)
+    reg = entry.runtime_data
+    # mocks after setup: loading our number platform registers the real service
+    set_numbers = async_mock_service(hass, "number", "set_value")
+    set_hvac = async_mock_service(hass, "climate", "set_hvac_mode")
+    set_preset = async_mock_service(hass, "climate", "set_preset_mode")
+
+    with patch("custom_components.rika_regulator.regulator.COMMAND_DELAY_S", 0):
+        await hass.services.async_call(
+            "switch", "turn_on", {"entity_id": "switch.rika_regulator_regulation"},
+            blocking=True,
+        )
+        # pilot on -> resync on the real state, then stove off and 20.0 <= 20.5 -> start
+        await hass.async_block_till_done()
+
+    assert [c.data["value"] for c in set_numbers] == [100]
+    assert [c.data["hvac_mode"] for c in set_hvac] == ["heat"]
+    assert [c.data["preset_mode"] for c in set_preset] == ["none"]
+    assert reg.memory.expected_mode == "heat"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_firenet_change_is_detected(hass: HomeAssistant) -> None:
+    async_mock_service(hass, "number", "set_value")
+    set_stove(hass, hvac="heat", power=60, status="running", room=21.0)
+    entry = await setup_entry(hass)
+    reg = entry.runtime_data
+    await reg.async_set_pilot(True)
+    reg.memory = replace(reg.memory, last_command=0, last_power_command=0)
+
+    # Power changed outside HA (FireNet app)
+    hass.states.async_set(POWER, "90")
+    await hass.async_block_till_done()
+    await reg.async_evaluate()
+    await hass.async_block_till_done()
+
+    assert reg.firenet
+    assert hass.states.get("switch.rika_regulator_firenet_priority").state == "on"
+    assert hass.states.get("sensor.rika_regulator_regulation_state").state == "firenet_priority"
+
+    # A mode change in HA gives control back
+    await hass.services.async_call(
+        "select", "select_option",
+        {"entity_id": "select.rika_regulator_mode", "option": "eco"}, blocking=True,
+    )
+    assert not reg.firenet
+    assert reg.memory.expected_power == 90  # resynced on the real state
+    assert hass.states.get("sensor.rika_regulator_active_setpoint").state == "18.0"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_disable_hands_back_to_comfort(hass: HomeAssistant) -> None:
+    set_temp = async_mock_service(hass, "climate", "set_temperature")
+    set_preset = async_mock_service(hass, "climate", "set_preset_mode")
+    async_mock_service(hass, "number", "set_value")
+    set_stove(hass, hvac="heat", power=60, status="running", room=21.0)
+    entry = await setup_entry(hass)
+    reg = entry.runtime_data
+    await reg.async_set_pilot(True)
+    with patch("custom_components.rika_regulator.regulator.COMMAND_DELAY_S", 0):
+        await reg.async_set_pilot(False)
+    assert set_temp[-1].data["temperature"] == 21.0
+    assert set_preset[-1].data["preset_mode"] == "comfort"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_example_dashboards_use_existing_entities(hass: HomeAssistant) -> None:
+    import pathlib
+    import re
+
+    set_stove(hass)
+    entry = await setup_entry(hass)
+    existing = {s.entity_id for s in hass.states.async_all()}
+    for path in pathlib.Path(__file__).parents[1].joinpath("examples").glob("*.yaml"):
+        text = path.read_text(encoding="utf-8")
+        used = set(re.findall(r"[a-z_]+\.rika_regulator_[a-z_]+", text))
+        assert used, path
+        assert used <= existing, (path.name, sorted(used - existing))
+    assert await hass.config_entries.async_unload(entry.entry_id)

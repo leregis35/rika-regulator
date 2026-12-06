@@ -1,0 +1,165 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "RIKA Regulator",
+        "description": "Choose the stove (climate entity of the Rika Firenet integration).",
+        "data": {
+          "name": "Name",
+          "climate_entity": "Stove"
+        }
+      },
+      "entities": {
+        "title": "Stove entities",
+        "description": "Entities found on the stove device are pre-filled. Check them.",
+        "data": {
+          "power_entity": "Heating power",
+          "status_entity": "Stove status",
+          "room_temperature_entity": "Room temperature",
+          "outdoor_temperature_entity": "Outdoor temperature (optional)",
+          "schedule_entity": "Comfort schedule (optional)"
+        },
+        "data_description": {
+          "power_entity": "Number entity of the stove heating power (Rika Firenet: …_heating_power).",
+          "status_entity": "Sensor giving the stove status (Rika Firenet: …_stove_status).",
+          "room_temperature_entity": "Temperature used for the regulation. The stove sensor works; a sensor away from the stove is better.",
+          "outdoor_temperature_entity": "Used for statistics today and for future features.",
+          "schedule_entity": "In Auto mode: on = Comfort setpoint, off = Eco setpoint. Without a schedule, Auto = Comfort."
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "This stove is already regulated."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "RIKA Regulator",
+        "data": {
+          "power_entity": "Heating power",
+          "status_entity": "Stove status",
+          "room_temperature_entity": "Room temperature",
+          "outdoor_temperature_entity": "Outdoor temperature (optional)",
+          "schedule_entity": "Comfort schedule (optional)",
+          "remote_work_end": "End of remote work",
+          "boost_duration": "Boost duration",
+          "notifications": "Notify when FireNet takes over"
+        },
+        "data_description": {
+          "power_entity": "Number entity of the stove heating power (Rika Firenet: …_heating_power).",
+          "status_entity": "Sensor giving the stove status (Rika Firenet: …_stove_status).",
+          "room_temperature_entity": "Temperature used for the regulation. The stove sensor works; a sensor away from the stove is better.",
+          "outdoor_temperature_entity": "Used for statistics today and for future features.",
+          "schedule_entity": "In Auto mode: on = Comfort setpoint, off = Eco setpoint. Without a schedule, Auto = Comfort.",
+          "remote_work_end": "Every day at this time, Remote work mode goes back to Auto.",
+          "boost_duration": "Boost forces 100 % for this duration.",
+          "notifications": "Persistent notification when a change made outside Home Assistant pauses the regulation."
+        }
+      }
+    }
+  },
+  "entity": {
+    "switch": {
+      "regulation": {
+        "name": "Regulation"
+      },
+      "firenet_priority": {
+        "name": "FireNet priority"
+      },
+      "boost": {
+        "name": "Boost"
+      }
+    },
+    "select": {
+      "mode": {
+        "name": "Mode",
+        "state": {
+          "auto": "Auto (schedule)",
+          "comfort": "Comfort",
+          "eco": "Eco",
+          "remote_work": "Remote work",
+          "away": "Away"
+        }
+      }
+    },
+    "number": {
+      "setpoint_comfort": {
+        "name": "Comfort setpoint"
+      },
+      "setpoint_eco": {
+        "name": "Eco setpoint"
+      },
+      "setpoint_remote_work": {
+        "name": "Remote work setpoint"
+      },
+      "setpoint_away": {
+        "name": "Away setpoint"
+      },
+      "power_max": {
+        "name": "Maximum power"
+      },
+      "power_min": {
+        "name": "Minimum power"
+      },
+      "anticipation": {
+        "name": "Inertia anticipation"
+      },
+      "band": {
+        "name": "Modulation band"
+      },
+      "hysteresis": {
+        "name": "Hysteresis"
+      },
+      "min_run": {
+        "name": "Minimum run time"
+      },
+      "min_off": {
+        "name": "Minimum off time"
+      },
+      "startup_power": {
+        "name": "Startup power"
+      },
+      "startup_duration": {
+        "name": "Startup power duration"
+      },
+      "relaunch_gap": {
+        "name": "Relaunch gap"
+      },
+      "relaunch_power": {
+        "name": "Relaunch power"
+      },
+      "firenet_max_duration": {
+        "name": "FireNet priority max duration"
+      }
+    },
+    "sensor": {
+      "active_setpoint": {
+        "name": "Active setpoint"
+      },
+      "calculated_power": {
+        "name": "Calculated power"
+      },
+      "predicted_temperature": {
+        "name": "Predicted temperature"
+      },
+      "temperature_rate": {
+        "name": "Temperature rate"
+      },
+      "regulation_state": {
+        "name": "Regulation state",
+        "state": {
+          "disabled": "Regulation disabled",
+          "firenet_priority": "FireNet priority",
+          "ignition": "Ignition",
+          "heating": "Heating - modulation",
+          "cleaning": "Automatic cleaning",
+          "shutdown": "Shutting down",
+          "waiting": "Off - waiting for the low threshold",
+          "stove_other": "Other stove state (see attributes)",
+          "unavailable": "Stove unavailable"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,87 @@
+# RIKA Regulator
+
+🇬🇧 [English version](README.md)
+
+Régulation intelligente d'un **poêle à granulés RIKA** dans Home Assistant, au-dessus
+de l'intégration [Rika Firenet](https://github.com/antibill51/rika-firenet-custom-component).
+
+En mode Confort, un poêle RIKA fonctionne en tout-ou-rien : il démarre à
+`consigne − hystérésis`, chauffe jusqu'à `consigne + hystérésis` et dépasse.
+RIKA Regulator fait de Home Assistant le thermostat et **module la puissance** pour
+atteindre la consigne en douceur et la tenir, avec moins de cycles marche/arrêt et
+moins de granulés.
+
+## Fonctions
+
+- **Mode manuel piloté par HA** : la puissance envoyée est réellement appliquée.
+- **Démarrage / arrêt avec hystérésis**, durées minimales de chauffe et d'arrêt.
+- **100 % pendant 5 minutes après chaque démarrage** (décrassage), puis modulation.
+- **Modulation anticipée** sur la température *prévue*, avec une bande centrée sur la
+  consigne : le poêle ralentit *avant* d'atteindre la consigne.
+- **Relance** à 100 % quand on est loin de la consigne (le matin), avec une rampe.
+- **Priorité FireNet** : toute modification faite dans l'application FireNet ou sur le
+  poêle est détectée, et la régulation se met en retrait. HA reprend la main au
+  prochain changement de plage, après une durée maximale, ou dès que vous agissez dans HA.
+- **Modes** : Auto (planning), Confort, Éco, Télétravail (arrêt automatique à l'heure
+  choisie, 17 h 30 par défaut), Vacances. Bouton **Boost**.
+- **Remise en main sûre** : couper la régulation rend le poêle à son thermostat
+  Confort (en manuel, un RIKA ne s'arrête jamais tout seul).
+- Configuration dans l'interface, en français et en anglais, diagnostics téléchargeables.
+
+## Prérequis
+
+- Home Assistant 2024.11 ou plus récent.
+- L'intégration [Rika Firenet](https://github.com/antibill51/rika-firenet-custom-component).
+
+## Installation
+
+1. HACS → ⋮ → **Dépôts personnalisés** → ajoutez `https://github.com/leregis35/rika-regulator`,
+   catégorie **Intégration**.
+2. Installez **RIKA Regulator** et redémarrez Home Assistant.
+3. **Paramètres → Appareils et services → Ajouter une intégration → RIKA Regulator** :
+   choisissez le poêle, vérifiez les entités pré-remplies, puis activez l'interrupteur
+   **Régulation**.
+
+## Réglages de la courbe
+
+Toute la courbe de puissance se règle depuis la page de l'appareil, partie Configuration :
+
+| Réglage | Défaut |
+|---|---|
+| Puissance maximale / minimale | 80 % / 50 % |
+| Anticipation de l'inertie | 30 min |
+| Bande de modulation | 1,0 °C |
+| Hystérésis | 0,5 °C |
+| Durée minimale de chauffe / d'arrêt | 30 min / 15 min |
+| Puissance au démarrage / durée | 100 % / 5 min |
+| Écart de relance / puissance de relance | 1,5 °C / 100 % (relance désactivée si puissance de relance = puissance maximale) |
+| Durée max. priorité FireNet | 3 h |
+
+- Dépassement après la montée → augmentez l'anticipation ou baissez la puissance maximale.
+- La pièce se stabilise sous la consigne → montez un peu la puissance minimale.
+- Évitez une puissance minimale sous 45-50 % : de longues heures à très faible
+  puissance encrassent le foyer.
+
+## Tableau de bord
+
+[`examples/dashboard-rika-fr.yaml`](examples/dashboard-rika-fr.yaml) : le tableau de bord
+complet, noir aux flammes orange (carte thermostat, boutons de mode, consignes avec +/−,
+planning, graphiques granulés et températures, courbes de puissance, état technique,
+réglages). Cartes HACS nécessaires : `button-card`, `card-mod`, `layout-card`,
+`apexcharts-card` et `browser_mod`. Remplacez `my_stove` par le nom de votre poêle et
+`sensor.outdoor_temperature` par votre sonde extérieure. Pour le fond aux flammes, copiez
+[`examples/rika_background.png`](examples/rika_background.png) dans
+`/config/www/rika_background.png` (facultatif : sans image, un fond noir aux lueurs orange
+en CSS s'affiche ; vous pouvez aussi mettre votre propre image).
+
+## Migration depuis le package YAML
+
+Installez l'intégration, recopiez vos consignes et réglages dans les nouvelles entités,
+**puis supprimez le package YAML** (deux régulations ne doivent jamais tourner en même
+temps) et redémarrez.
+
+## Avertissement
+
+Cette intégration envoie des commandes à un appareil de chauffage. Elle ne remplace pas
+les sécurités du poêle. Utilisation à vos risques ; surveillez son comportement les
+premiers jours.

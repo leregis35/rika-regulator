@@ -1,0 +1,165 @@
+# RIKA Regulator
+
+[![hacs_badge](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://github.com/hacs/integration)
+[![Validate](https://github.com/leregis35/rika-regulator/actions/workflows/validate.yml/badge.svg)](https://github.com/leregis35/rika-regulator/actions/workflows/validate.yml)
+[![Tests](https://github.com/leregis35/rika-regulator/actions/workflows/tests.yml/badge.svg)](https://github.com/leregis35/rika-regulator/actions/workflows/tests.yml)
+
+🇫🇷 [Version française](README.fr.md)
+
+Smart regulation of a **RIKA pellet stove** in Home Assistant, on top of the
+[Rika Firenet](https://github.com/antibill51/rika-firenet-custom-component) integration.
+
+RIKA stoves in Comfort mode run as a simple on/off thermostat: they start at
+`setpoint − hysteresis`, run until `setpoint + hysteresis`, and overshoot.
+RIKA Regulator turns Home Assistant into the thermostat and **modulates the
+power** so the room reaches the setpoint gently and stays there, with fewer
+start/stop cycles and less pellet consumption.
+
+## Features
+
+- **Manual mode driven by Home Assistant**: the power sent by HA is really applied.
+- **Start / stop with hysteresis**, minimum run and off times (protects the igniter).
+- **100 % for 5 minutes after each start** (clean ignition), then modulation.
+- **Anticipated modulation**: the power is computed on the temperature *predicted*
+  N minutes ahead, on a band centred on the setpoint, so the stove slows down
+  *before* reaching the setpoint.
+- **Relaunch**: 100 % when far from the setpoint (e.g. morning), with a ramp.
+- **FireNet priority**: any change made in the FireNet app or on the stove is
+  detected and the regulation steps aside automatically. Control comes back at
+  the next schedule change, after a maximum duration, or when you act in HA.
+- **Modes**: Auto (schedule), Comfort, Eco, Remote work (ends automatically at a
+  set time), Away. **Boost** button.
+- **Safe hand-back**: disabling the regulation puts the stove back in its own
+  Comfort thermostat (in manual mode a RIKA never stops by itself).
+- Configured from the UI, English and French, diagnostics download.
+
+## Requirements
+
+- Home Assistant 2024.11 or newer.
+- The [Rika Firenet](https://github.com/antibill51/rika-firenet-custom-component)
+  integration, with the stove exposed as a `climate` entity supporting the
+  `heat` mode and the `none` / `comfort` presets.
+
+## Installation
+
+### HACS
+
+1. HACS → ⋮ → **Custom repositories** → add `https://github.com/leregis35/rika-regulator`
+   with the category **Integration**.
+2. Install **RIKA Regulator** and restart Home Assistant.
+
+### Manual
+
+Copy `custom_components/rika_regulator` into your `config/custom_components`
+folder and restart Home Assistant.
+
+## Configuration
+
+**Settings → Devices & services → Add integration → RIKA Regulator**
+
+1. Give a name and pick the stove (`climate` entity of Rika Firenet).
+2. Check the entities pre-filled from the stove device:
+   heating power (`number.…_heating_power`), status (`sensor.…_stove_status`),
+   room temperature, and optionally an outdoor temperature and a comfort
+   schedule (`schedule`, `input_boolean` or `binary_sensor`).
+3. Turn on the **Regulation** switch.
+
+Options (⚙️ on the integration): entities, end time of the Remote work mode
+(default 17:30), boost duration (default 30 min), notifications.
+
+## Entities
+
+| Entity | Role |
+|---|---|
+| `switch` Regulation | Enables the regulation (off = stove back to its own Comfort thermostat) |
+| `switch` FireNet priority | On while a FireNet/stove change is respected; turn off to give control back to HA |
+| `switch` Boost | 100 % for the boost duration (starts the stove if below the high threshold) |
+| `select` Mode | Auto (schedule) · Comfort · Eco · Remote work · Away |
+| `number` Comfort / Eco / Remote work / Away setpoint | Setpoints of each mode |
+| `number` Maximum / Minimum power | Modulation range (default 80 % / 50 %) |
+| `number` Inertia anticipation | Prediction horizon (default 30 min) |
+| `number` Modulation band | Width of the band centred on the setpoint (default 1.0 °C) |
+| `number` Hysteresis | Start at setpoint − h, stop at setpoint + h (default 0.5 °C) |
+| `number` Minimum run / off time | Default 30 min / 15 min |
+| `number` Startup power / duration | Power right after ignition and how long it is kept (default 100 % / 5 min) |
+| `number` Relaunch gap / power | Predicted gap from which the relaunch power is used (default 1.5 °C / 100 %); set the relaunch power equal to the maximum power to disable it |
+| `number` FireNet priority max duration | Default 3 h |
+| `sensor` Active setpoint | With the effective mode and the thresholds as attributes |
+| `sensor` Calculated power | Power the regulation wants |
+| `sensor` Predicted temperature | Temperature expected after the anticipation delay |
+| `sensor` Temperature rate | °C/h over the last 10 minutes |
+| `sensor` Regulation state | disabled, FireNet priority, ignition, heating, cleaning, shutdown, waiting… |
+
+## How it works
+
+- **Start** when the room is at or below `setpoint − hysteresis` and the stove is
+  fully off (and the minimum off time has elapsed): power 100 %, mode manual.
+- **Stop** (`climate` off) at `setpoint + hysteresis`, after the minimum run time
+  (immediately if the room is 0.5 °C above the high threshold).
+- **Power** (after the startup phase, every 5 minutes):
+
+  | Predicted gap to setpoint | Power |
+  |---|---|
+  | ≥ relaunch gap (1.5 °C) | relaunch power (100 %) |
+  | relaunch gap − 0.5 °C → relaunch gap | ramp from max to relaunch power |
+  | setpoint − band/2 | max |
+  | setpoint | (max + min) / 2 |
+  | ≥ setpoint + band/2 | min |
+
+  Example, setpoint 21 °C, max 80 %, min 50 %, anticipation 30 min, band 1 °C:
+  20.0 °C stable → 80 %; 20.5 °C rising 1 °C/h → 65 %; 21.0 °C stable → 65 %;
+  21.3 °C stable → 55 %.
+
+- **FireNet priority**: every command sent by HA is remembered. If the stove mode
+  or power differs from it for more than 3 minutes, the change came from outside
+  (FireNet app, stove panel): the regulation pauses and a notification is shown.
+  It resumes at the next schedule change, after the maximum duration, when you
+  change the mode, a setpoint or the boost in HA, or when you send a command to
+  the stove from HA. The event `rika_regulator_firenet_priority`
+  (`entry_id`, `active`) is fired on each change.
+
+## Tuning
+
+Every value of the power curve is an entity of the device (Configuration section):
+startup power and duration, relaunch gap and power, maximum and minimum power,
+anticipation, band and hysteresis.
+
+- Overshoot after heating up → raise the **anticipation** (40 min) or lower the
+  **maximum power**.
+- The room settles below the setpoint → raise the **minimum power** slightly.
+- Too many start/stop cycles in mild weather → that is the minimum power being
+  above the house needs; widen the **hysteresis** or accept the cycles.
+- Avoid minimum powers below 45–50 %: long runs at very low power can foul the burn pot.
+
+## Dashboards
+
+- [`examples/dashboard.yaml`](examples/dashboard.yaml): a simple dashboard with
+  built-in cards only.
+- [`examples/dashboard-rika-fr.yaml`](examples/dashboard-rika-fr.yaml): the full
+  dark dashboard with orange flames (French labels): thermostat card, mode
+  buttons, setpoints with +/−, planning, pellet and temperature charts,
+  power curves, technical state and settings. Requires the HACS frontend cards
+  `button-card`, `card-mod`, `layout-card`, `apexcharts-card` and `browser_mod`.
+  Replace `my_stove` with your stove name and `sensor.outdoor_temperature` with
+  your outdoor sensor. For the flames background, copy
+  [`examples/rika_background.png`](examples/rika_background.png) to
+  `/config/www/rika_background.png` (optional: a CSS black and orange background
+  is used otherwise; you can also use your own image).
+
+Entity ids depend on the name and on the language used when the integration was
+added: check them in **Settings → Devices & services → RIKA Regulator**.
+
+## Migrating from the YAML package
+
+If you used the `RIKA - Régulation HA` YAML package: install the integration,
+copy your setpoints and settings into the new entities, **then remove the YAML
+package** (two regulations must never run at the same time) and restart.
+
+## Disclaimer
+
+This integration sends commands to a heating appliance. It does not replace the
+stove's own safety devices. Use it at your own risk and keep an eye on it the first days.
+
+## License
+
+MIT

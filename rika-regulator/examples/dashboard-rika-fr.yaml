@@ -1,0 +1,1610 @@
+# RIKA Regulator - tableau de bord complet (thème noir et flammes)
+# Cartes HACS nécessaires : button-card, card-mod, layout-card, apexcharts-card, browser_mod.
+# 1. Remplacez « my_stove » par le nom de votre poêle (ex. climate.my_stove).
+# 2. Remplacez sensor.outdoor_temperature par votre sonde extérieure.
+# 3. Fond d'écran : copiez examples/rika_background.png dans /config/www/rika_background.png ;
+#    sans image, un fond noir aux lueurs orange en CSS s'affiche.
+# 4. Tableau de bord > Modifier > ⋮ > Éditeur de configuration : collez ce fichier.
+# Les identifiants d'entités supposent une intégration nommée « RIKA » ajoutée avec
+# Home Assistant en anglais ; vérifiez-les dans Paramètres > Appareils et services.
+views:
+  - title: Poêle RIKA
+    path: rika-regulation
+    icon: mdi:fire
+    type: panel
+    theme: dark
+    background: >-
+      center / cover no-repeat fixed url('/local/rika_background.png'),
+      radial-gradient(ellipse at 50% 115%, rgba(255,110,0,.55) 0%, rgba(170,45,0,.28) 28%, transparent 58%) fixed,
+      radial-gradient(ellipse at 12% 105%, rgba(255,150,20,.35) 0%, transparent 40%) fixed,
+      radial-gradient(ellipse at 88% 105%, rgba(255,90,0,.35) 0%, transparent 42%) fixed,
+      #050505
+    cards:
+      - type: custom:layout-card
+        layout_type: custom:grid-layout
+        layout:
+          grid-template-columns: minmax(0, 567px)
+          grid-template-areas: >-
+            "banner" "thermostat" "planning" "targets" "modes" "pelletsday"
+            "pelletsweek" "tempday" "tempweek" "tempgraph" "powergraph"
+            "technical" "regulation" "advanced"
+          justify-content: center
+          align-content: start
+          grid-column-gap: 0px
+          grid-row-gap: 9px
+        cards:
+          - type: markdown
+            view_layout:
+              grid-area: banner
+            content: >-
+              <div
+              style="height:54px;display:flex;align-items:center;gap:9px;padding:0
+              12px;border-radius:12px;background:linear-gradient(100deg,#050505
+              0%,#17100b 58%,#a83b00 100%);border:1px solid #3b3b3b;box-shadow:0
+              4px 18px #0008;color:#fff;overflow:hidden;">
+
+              <ha-icon icon="mdi:fire" style="color:#ff7900;--mdc-icon-size:30px;"></ha-icon><span style="font-size:18px;font-weight:900;letter-spacing:.5px;">RIKA Regulator</span><span style="font-size:22px;color:#ff7900;">|</span><span
+              style="font-size:16px;font-weight:750;white-space:nowrap;">Poêle
+              RIKA</span><span
+              style="margin-left:auto;font-size:8px;letter-spacing:1px;color:#ff9a38;white-space:nowrap;">PILOTAGE</span></div>
+            card_mod:
+              style: >-
+                ha-card
+                {background:transparent;border:0;box-shadow:none;padding:0;}
+          - type: vertical-stack
+            view_layout:
+              grid-area: thermostat
+            cards:
+              - type: custom:button-card
+                entity: climate.my_stove
+                name: Température actuelle
+                show_state: false
+                show_label: true
+                triggers_update:
+                  - sensor.rika_regulator_active_setpoint
+                  - switch.rika_regulator_firenet_priority
+                label: |-
+                  [[[
+                    const current = entity.attributes.current_temperature;
+                    const targetState = states['sensor.rika_regulator_active_setpoint']?.state;
+                    const target = (targetState !== undefined && !['unknown','unavailable',''].includes(String(targetState))) ? Number(targetState) : NaN;
+                    const preset = String(entity.attributes.preset_mode || '').toLowerCase();
+                    const hvac = String(entity.state || '').toLowerCase();
+
+                    let mode = 'NON DÉFINI';
+                    if (hvac === 'off') mode = preset === 'comfort' ? 'CONFORT · ARRÊT' : 'ARRÊT';
+                    else if (preset === 'comfort') mode = 'CONFORT';
+                    else if (hvac === 'auto') mode = 'AUTOMATIQUE';
+                    else if (hvac === 'heat') mode = 'MANUEL';
+
+                    if (states['switch.rika_regulator_firenet_priority']?.state === 'on') mode = 'FIRENET · ' + mode;
+                    const targetText = Number.isFinite(target) ? target.toFixed(1).replace('.', ',') : '—';
+                    const tempLine = `${current ?? '—'} °C · Consigne ${targetText} °C`;
+                    return `${tempLine}<br><span style="display:inline-block;margin-top:7px;padding:4px 12px;border:1px solid #65e85b;border-radius:20px;background:rgba(35,95,25,.28);color:#8dff79;font-size:13px;font-weight:900;letter-spacing:.3px;">MODE RIKA : ${mode}</span>`;
+                  ]]]
+                icon: mdi:thermometer
+                styles:
+                  card:
+                    - height: 132px
+                    - border: '1px solid #414141'
+                    - border-radius: 16px
+                    - background: radial-gradient(circle at 50% 45%,#171717,#050505 75%)
+                    - color: '#fff'
+                    - padding: 12px
+                  grid:
+                    - grid-template-areas: '"i" "n" "l"'
+                    - grid-template-columns: 1fr
+                    - grid-template-rows: min-content min-content min-content
+                    - row-gap: 3px
+                    - justify-items: center
+                    - align-items: center
+                  icon:
+                    - width: 26px
+                    - color: '#ff8500'
+                    - justify-self: center
+                  name:
+                    - font-size: 14px
+                    - font-weight: '700'
+                    - color: '#bbb'
+                    - justify-self: center
+                    - text-align: center
+                  label:
+                    - font-size: 22px
+                    - font-weight: '900'
+                    - color: '#fff'
+                    - line-height: '1.35'
+                    - white-space: normal
+                    - justify-self: center
+                    - text-align: center
+                tap_action:
+                  action: fire-dom-event
+                  browser_mod:
+                    service: browser_mod.popup
+                    data:
+                      title: 🔥 Commande du poêle RIKA
+                      size: normal
+                      content:
+                        type: vertical-stack
+                        cards:
+                          - type: custom:button-card
+                            entity: climate.my_stove
+                            show_icon: false
+                            show_name: false
+                            show_state: false
+                            show_label: true
+                            label: |-
+                              [[[
+                                                        const t = entity.attributes.current_temperature;
+                                                        const cs = states['sensor.rika_regulator_active_setpoint']?.state; const c = (cs !== undefined && !isNaN(Number(cs))) ? Number(cs).toFixed(1).replace('.', ',') : null;
+                                                        const p = String(entity.attributes.preset_mode || '').toLowerCase();
+                                                        const h = String(entity.state || '').toLowerCase();
+                                                        let m = h === 'off' ? (p === 'comfort' ? 'CONFORT · ARRÊT' : 'ARRÊT') : p === 'comfort' ? 'CONFORT' : h === 'auto' ? 'AUTOMATIQUE' : h === 'heat' ? 'MANUEL' : h.toUpperCase(); if (states['switch.rika_regulator_firenet_priority']?.state === 'on') m = 'FIRENET · ' + m;
+                                                        return `<div style="font-size:14px;color:#aaa;font-weight:700">TEMPÉRATURE ACTUELLE</div><div style="font-size:30px;font-weight:900;color:white;margin:4px 0">${t ?? '—'} °C</div><div style="font-size:17px;color:#ffad55;font-weight:800">Consigne ${c ?? '—'} °C</div><div style="display:inline-block;margin-top:10px;padding:5px 14px;border:1px solid #65e85b;border-radius:20px;color:#8dff79;font-weight:900">MODE RIKA : ${m}</div>`;
+                                                      ]]]
+                            styles:
+                              card:
+                                - background: linear-gradient(145deg,#171717,#050505)
+                                - border: '1px solid #414141'
+                                - border-radius: 16px
+                                - padding: 18px
+                                - text-align: center
+                              label:
+                                - white-space: normal
+                                - line-height: '1.4'
+                          - type: grid
+                            columns: 3
+                            square: false
+                            cards:
+                              - type: custom:button-card
+                                entity: climate.my_stove
+                                name: Manuel
+                                icon: mdi:hand
+                                triggers_update:
+                                  - switch.rika_regulator_regulation
+                                  - switch.rika_regulator_firenet_priority
+                                show_state: false
+                                tap_action:
+                                  action: javascript
+                                  javascript: |
+                                    [[[
+                                      const pilotage = states['switch.rika_regulator_regulation']?.state === 'on';
+                                      const firenet = states['switch.rika_regulator_firenet_priority']?.state === 'on';
+                                      const c = Number(states['sensor.rika_regulator_active_setpoint']?.state);
+                                      const lo = Number(states['sensor.rika_regulator_active_setpoint']?.attributes?.low_threshold ?? c - 0.5);
+                                      const hi = Number(states['sensor.rika_regulator_active_setpoint']?.attributes?.high_threshold ?? c + 0.5);
+                                      const t = Number(states['sensor.my_stove_my_stove_room_temperature']?.state);
+                                      const fr = (x) => x.toFixed(1).replace('.', ',');
+                                      const info = (m) => hass.callService('browser_mod', 'notification', {message: m});
+                                      if (pilotage && firenet) { info('Priorité FireNet active : le poêle se commande depuis FireNet.'); return; }
+                                      if (pilotage) { info(`Régulation HA active : démarrage en manuel à ${fr(lo)} °C, arrêt à ${fr(hi)} °C. Coupe la régulation pour choisir un mode.`); return; }
+                                      if (entity.state === 'off' && t >= hi) { info(`Allumage bloqué : ${fr(t)} °C, au-dessus du seuil de ${fr(hi)} °C`); return; }
+                                      hass.callService('climate', 'set_hvac_mode', {entity_id: 'climate.my_stove', hvac_mode: 'heat'});
+                                      setTimeout(() => hass.callService('climate', 'set_preset_mode', {entity_id: 'climate.my_stove', preset_mode: 'none'}), 5000);
+                                    ]]]
+                                hold_action:
+                                  action: more-info
+                                styles:
+                                  card:
+                                    - height: 84px
+                                    - border-radius: 14px
+                                    - border: >-
+                                        [[[ return ((entity.state === 'off' && states['switch.rika_regulator_regulation']?.state === 'on' && states['switch.rika_regulator_firenet_priority']?.state !== 'on') ||
+                                        (entity.state === 'heat' && String(entity.attributes.preset_mode ||
+                                        '').toLowerCase() !== 'comfort')) ? '2px
+                                        solid #65ef42' : '1px solid #454545';
+                                        ]]]
+                                    - background: >-
+                                        [[[ return ((entity.state === 'off' && states['switch.rika_regulator_regulation']?.state === 'on' && states['switch.rika_regulator_firenet_priority']?.state !== 'on') ||
+                                        (entity.state === 'heat' && String(entity.attributes.preset_mode ||
+                                        '').toLowerCase() !== 'comfort')) ?
+                                        'linear-gradient(145deg,#244b25,#0b1b0d)'
+                                        :
+                                        'linear-gradient(145deg,#111,#050505)';
+                                        ]]]
+                                    - box-shadow: >-
+                                        [[[ return ((entity.state === 'off' && states['switch.rika_regulator_regulation']?.state === 'on' && states['switch.rika_regulator_firenet_priority']?.state !== 'on') ||
+                                        (entity.state === 'heat' && String(entity.attributes.preset_mode ||
+                                        '').toLowerCase() !== 'comfort')) ? '0 0
+                                        12px rgba(75,255,50,.25)' : 'none'; ]]]
+                                    - color: '#fff'
+                                    - padding: 8px 4px
+                                  grid:
+                                    - grid-template-areas: '"i" "n"'
+                                    - grid-template-rows: 1fr min-content
+                                    - row-gap: 5px
+                                  icon:
+                                    - width: 27px
+                                    - color: >-
+                                        [[[ return ((entity.state === 'off' && states['switch.rika_regulator_regulation']?.state === 'on' && states['switch.rika_regulator_firenet_priority']?.state !== 'on') ||
+                                        (entity.state === 'heat' && String(entity.attributes.preset_mode ||
+                                        '').toLowerCase() !== 'comfort')) ?
+                                        '#8dff79' : '#ff8500'; ]]]
+                                  name:
+                                    - font-size: 13px
+                                    - font-weight: '900'
+                                    - color: '#fff'
+                              - type: custom:button-card
+                                entity: climate.my_stove
+                                name: Automatique
+                                icon: mdi:autorenew
+                                show_state: false
+                                tap_action:
+                                  action: javascript
+                                  javascript: |
+                                    [[[
+                                      const pilotage = states['switch.rika_regulator_regulation']?.state === 'on';
+                                      const firenet = states['switch.rika_regulator_firenet_priority']?.state === 'on';
+                                      const c = Number(states['sensor.rika_regulator_active_setpoint']?.state);
+                                      const lo = Number(states['sensor.rika_regulator_active_setpoint']?.attributes?.low_threshold ?? c - 0.5);
+                                      const hi = Number(states['sensor.rika_regulator_active_setpoint']?.attributes?.high_threshold ?? c + 0.5);
+                                      const t = Number(states['sensor.my_stove_my_stove_room_temperature']?.state);
+                                      const fr = (x) => x.toFixed(1).replace('.', ',');
+                                      const info = (m) => hass.callService('browser_mod', 'notification', {message: m});
+                                      if (pilotage && firenet) { info('Priorité FireNet active : le poêle se commande depuis FireNet.'); return; }
+                                      if (pilotage) { info(`Régulation HA active : démarrage en manuel à ${fr(lo)} °C, arrêt à ${fr(hi)} °C. Coupe la régulation pour choisir un mode.`); return; }
+                                      hass.callService('climate', 'set_hvac_mode', {entity_id: 'climate.my_stove', hvac_mode: 'auto'});
+                                    ]]]
+                                hold_action:
+                                  action: more-info
+                                styles:
+                                  card:
+                                    - height: 84px
+                                    - border-radius: 14px
+                                    - border: >-
+                                        [[[ return entity.state === 'auto' ?
+                                        '2px solid #65ef42' : '1px solid
+                                        #454545'; ]]]
+                                    - background: >-
+                                        [[[ return entity.state === 'auto' ?
+                                        'linear-gradient(145deg,#244b25,#0b1b0d)'
+                                        :
+                                        'linear-gradient(145deg,#111,#050505)';
+                                        ]]]
+                                    - box-shadow: >-
+                                        [[[ return entity.state === 'auto' ? '0
+                                        0 12px rgba(75,255,50,.25)' : 'none';
+                                        ]]]
+                                    - color: '#fff'
+                                    - padding: 8px 4px
+                                  grid:
+                                    - grid-template-areas: '"i" "n"'
+                                    - grid-template-rows: 1fr min-content
+                                    - row-gap: 5px
+                                  icon:
+                                    - width: 27px
+                                    - color: >-
+                                        [[[ return entity.state === 'auto' ?
+                                        '#8dff79' : '#ff8500'; ]]]
+                                  name:
+                                    - font-size: 13px
+                                    - font-weight: '900'
+                                    - color: '#fff'
+                              - type: custom:button-card
+                                entity: climate.my_stove
+                                name: Confort
+                                icon: mdi:home-thermometer
+                                triggers_update:
+                                  - switch.rika_regulator_firenet_priority
+                                show_state: false
+                                tap_action:
+                                  action: javascript
+                                  javascript: |
+                                    [[[
+                                      const pilotage = states['switch.rika_regulator_regulation']?.state === 'on';
+                                      const firenet = states['switch.rika_regulator_firenet_priority']?.state === 'on';
+                                      const c = Number(states['sensor.rika_regulator_active_setpoint']?.state);
+                                      const lo = Number(states['sensor.rika_regulator_active_setpoint']?.attributes?.low_threshold ?? c - 0.5);
+                                      const hi = Number(states['sensor.rika_regulator_active_setpoint']?.attributes?.high_threshold ?? c + 0.5);
+                                      const t = Number(states['sensor.my_stove_my_stove_room_temperature']?.state);
+                                      const fr = (x) => x.toFixed(1).replace('.', ',');
+                                      const info = (m) => hass.callService('browser_mod', 'notification', {message: m});
+                                      if (pilotage && firenet) { info('Priorité FireNet active : le poêle se commande depuis FireNet.'); return; }
+                                      if (pilotage) { info(`Régulation HA active : démarrage en manuel à ${fr(lo)} °C, arrêt à ${fr(hi)} °C. Coupe la régulation pour choisir un mode.`); return; }
+                                      hass.callService('climate', 'set_preset_mode', {entity_id: 'climate.my_stove', preset_mode: 'comfort'});
+                                    ]]]
+                                hold_action:
+                                  action: more-info
+                                styles:
+                                  card:
+                                    - height: 84px
+                                    - border-radius: 14px
+                                    - border: >-
+                                        [[[ return
+                                        ((entity.state !== 'off' || states['switch.rika_regulator_firenet_priority']?.state === 'on') && String(entity.attributes.preset_mode ||
+                                        '').toLowerCase() === 'comfort') ? '2px
+                                        solid #65ef42' : '1px solid #454545';
+                                        ]]]
+                                    - background: >-
+                                        [[[ return
+                                        ((entity.state !== 'off' || states['switch.rika_regulator_firenet_priority']?.state === 'on') && String(entity.attributes.preset_mode ||
+                                        '').toLowerCase() === 'comfort') ?
+                                        'linear-gradient(145deg,#244b25,#0b1b0d)'
+                                        :
+                                        'linear-gradient(145deg,#111,#050505)';
+                                        ]]]
+                                    - box-shadow: >-
+                                        [[[ return
+                                        ((entity.state !== 'off' || states['switch.rika_regulator_firenet_priority']?.state === 'on') && String(entity.attributes.preset_mode ||
+                                        '').toLowerCase() === 'comfort') ? '0 0
+                                        12px rgba(75,255,50,.25)' : 'none'; ]]]
+                                    - color: '#fff'
+                                    - padding: 8px 4px
+                                  grid:
+                                    - grid-template-areas: '"i" "n"'
+                                    - grid-template-rows: 1fr min-content
+                                    - row-gap: 5px
+                                  icon:
+                                    - width: 27px
+                                    - color: >-
+                                        [[[ return
+                                        ((entity.state !== 'off' || states['switch.rika_regulator_firenet_priority']?.state === 'on') && String(entity.attributes.preset_mode ||
+                                        '').toLowerCase() === 'comfort') ?
+                                        '#8dff79' : '#ff8500'; ]]]
+                                  name:
+                                    - font-size: 13px
+                                    - font-weight: '900'
+                                    - color: '#fff'
+                          - type: markdown
+                            content: >-
+                              La sélection verte reflète le mode remonté par
+                              Home Assistant. La commande est envoyée à l'entité
+                              RIKA `climate.my_stove`.
+                hold_action:
+                  action: more-info
+                double_tap_action:
+                  action: none
+              - type: horizontal-stack
+                cards:
+                  - type: custom:button-card
+                    entity: climate.my_stove
+                    name: Automatique
+                    icon: mdi:autorenew
+                    show_state: false
+                    tap_action:
+                      action: javascript
+                      javascript: |
+                        [[[
+                          const pilotage = states['switch.rika_regulator_regulation']?.state === 'on';
+                          const firenet = states['switch.rika_regulator_firenet_priority']?.state === 'on';
+                          const c = Number(states['sensor.rika_regulator_active_setpoint']?.state);
+                          const lo = Number(states['sensor.rika_regulator_active_setpoint']?.attributes?.low_threshold ?? c - 0.5);
+                          const hi = Number(states['sensor.rika_regulator_active_setpoint']?.attributes?.high_threshold ?? c + 0.5);
+                          const t = Number(states['sensor.my_stove_my_stove_room_temperature']?.state);
+                          const fr = (x) => x.toFixed(1).replace('.', ',');
+                          const info = (m) => hass.callService('browser_mod', 'notification', {message: m});
+                          if (pilotage && firenet) { info('Priorité FireNet active : le poêle se commande depuis FireNet.'); return; }
+                          if (pilotage) { info(`Régulation HA active : démarrage en manuel à ${fr(lo)} °C, arrêt à ${fr(hi)} °C. Coupe la régulation pour choisir un mode.`); return; }
+                          hass.callService('climate', 'set_hvac_mode', {entity_id: 'climate.my_stove', hvac_mode: 'auto'});
+                        ]]]
+                    styles:
+                      card:
+                        - height: 76px
+                        - border: '1px solid #454545'
+                        - border-radius: 14px
+                        - background: >-
+                            [[[ return entity.state === 'auto' ?
+                            'linear-gradient(145deg,#244b25,#0b1b0d)' :
+                            'linear-gradient(145deg,#111,#050505)'; ]]]
+                        - box-shadow: >-
+                            [[[ return entity.state === 'auto' ? '0 0 0 2px
+                            #65ef42 inset, 0 0 12px rgba(75,255,50,.22)' :
+                            'none'; ]]]
+                        - border: >-
+                            [[[ return entity.state === 'auto' ? '1px solid
+                            #65ef42' : '1px solid #454545'; ]]]
+                        - padding: 8px 4px
+                        - color: '#fff'
+                      grid:
+                        - grid-template-areas: '"i" "n"'
+                        - grid-template-rows: 1fr min-content
+                        - row-gap: 3px
+                      icon:
+                        - width: 25px
+                        - color: >-
+                            [[[ return entity.state === 'auto' ? '#8dff79' :
+                            '#ff8500'; ]]]
+                        - justify-self: center
+                      name:
+                        - font-size: 12px
+                        - font-weight: '800'
+                        - color: '#fff'
+                        - justify-self: center
+                        - white-space: nowrap
+                    hold_action:
+                      action: more-info
+                    double_tap_action:
+                      action: none
+                    update_interval: 5
+                  - type: custom:button-card
+                    entity: climate.my_stove
+                    name: Manuel
+                    icon: mdi:hand
+                    triggers_update:
+                      - switch.rika_regulator_regulation
+                      - switch.rika_regulator_firenet_priority
+                    show_state: false
+                    tap_action:
+                      action: javascript
+                      javascript: |
+                        [[[
+                          const pilotage = states['switch.rika_regulator_regulation']?.state === 'on';
+                          const firenet = states['switch.rika_regulator_firenet_priority']?.state === 'on';
+                          const c = Number(states['sensor.rika_regulator_active_setpoint']?.state);
+                          const lo = Number(states['sensor.rika_regulator_active_setpoint']?.attributes?.low_threshold ?? c - 0.5);
+                          const hi = Number(states['sensor.rika_regulator_active_setpoint']?.attributes?.high_threshold ?? c + 0.5);
+                          const t = Number(states['sensor.my_stove_my_stove_room_temperature']?.state);
+                          const fr = (x) => x.toFixed(1).replace('.', ',');
+                          const info = (m) => hass.callService('browser_mod', 'notification', {message: m});
+                          if (pilotage && firenet) { info('Priorité FireNet active : le poêle se commande depuis FireNet.'); return; }
+                          if (pilotage) { info(`Régulation HA active : démarrage en manuel à ${fr(lo)} °C, arrêt à ${fr(hi)} °C. Coupe la régulation pour choisir un mode.`); return; }
+                          if (entity.state === 'off' && t >= hi) { info(`Allumage bloqué : ${fr(t)} °C, au-dessus du seuil de ${fr(hi)} °C`); return; }
+                          hass.callService('climate', 'set_hvac_mode', {entity_id: 'climate.my_stove', hvac_mode: 'heat'});
+                          setTimeout(() => hass.callService('climate', 'set_preset_mode', {entity_id: 'climate.my_stove', preset_mode: 'none'}), 5000);
+                        ]]]
+                    styles:
+                      card:
+                        - height: 76px
+                        - border: '1px solid #454545'
+                        - border-radius: 14px
+                        - background: >-
+                            [[[ return ((entity.state === 'off' && states['switch.rika_regulator_regulation']?.state === 'on' && states['switch.rika_regulator_firenet_priority']?.state !== 'on') ||
+                            (entity.state === 'heat' && String(entity.attributes.preset_mode ||
+                            '').toLowerCase() !== 'comfort')) ?
+                            'linear-gradient(145deg,#244b25,#0b1b0d)' :
+                            'linear-gradient(145deg,#111,#050505)'; ]]]
+                        - box-shadow: >-
+                            [[[ return ((entity.state === 'off' && states['switch.rika_regulator_regulation']?.state === 'on' && states['switch.rika_regulator_firenet_priority']?.state !== 'on') ||
+                            (entity.state === 'heat' && String(entity.attributes.preset_mode ||
+                            '').toLowerCase() !== 'comfort')) ? '0 0 0 2px #65ef42
+                            inset, 0 0 12px rgba(75,255,50,.22)' : 'none'; ]]]
+                        - border: >-
+                            [[[ return ((entity.state === 'off' && states['switch.rika_regulator_regulation']?.state === 'on' && states['switch.rika_regulator_firenet_priority']?.state !== 'on') ||
+                            (entity.state === 'heat' && String(entity.attributes.preset_mode ||
+                            '').toLowerCase() !== 'comfort')) ? '1px solid
+                            #65ef42' : '1px solid #454545'; ]]]
+                        - padding: 8px 4px
+                        - color: '#fff'
+                      grid:
+                        - grid-template-areas: '"i" "n"'
+                        - grid-template-rows: 1fr min-content
+                        - row-gap: 3px
+                      icon:
+                        - width: 25px
+                        - color: >-
+                            [[[ return ((entity.state === 'off' && states['switch.rika_regulator_regulation']?.state === 'on' && states['switch.rika_regulator_firenet_priority']?.state !== 'on') ||
+                            (entity.state === 'heat' && String(entity.attributes.preset_mode ||
+                            '').toLowerCase() !== 'comfort')) ? '#8dff79' :
+                            '#ff8500'; ]]]
+                        - justify-self: center
+                      name:
+                        - font-size: 12px
+                        - font-weight: '800'
+                        - color: '#fff'
+                        - justify-self: center
+                        - white-space: nowrap
+                    hold_action:
+                      action: more-info
+                    double_tap_action:
+                      action: none
+                    update_interval: 5
+                  - type: custom:button-card
+                    entity: climate.my_stove
+                    name: Confort
+                    icon: mdi:home-thermometer
+                    triggers_update:
+                      - switch.rika_regulator_firenet_priority
+                    show_state: false
+                    tap_action:
+                      action: javascript
+                      javascript: |
+                        [[[
+                          const pilotage = states['switch.rika_regulator_regulation']?.state === 'on';
+                          const firenet = states['switch.rika_regulator_firenet_priority']?.state === 'on';
+                          const c = Number(states['sensor.rika_regulator_active_setpoint']?.state);
+                          const lo = Number(states['sensor.rika_regulator_active_setpoint']?.attributes?.low_threshold ?? c - 0.5);
+                          const hi = Number(states['sensor.rika_regulator_active_setpoint']?.attributes?.high_threshold ?? c + 0.5);
+                          const t = Number(states['sensor.my_stove_my_stove_room_temperature']?.state);
+                          const fr = (x) => x.toFixed(1).replace('.', ',');
+                          const info = (m) => hass.callService('browser_mod', 'notification', {message: m});
+                          if (pilotage && firenet) { info('Priorité FireNet active : le poêle se commande depuis FireNet.'); return; }
+                          if (pilotage) { info(`Régulation HA active : démarrage en manuel à ${fr(lo)} °C, arrêt à ${fr(hi)} °C. Coupe la régulation pour choisir un mode.`); return; }
+                          hass.callService('climate', 'set_preset_mode', {entity_id: 'climate.my_stove', preset_mode: 'comfort'});
+                        ]]]
+                    styles:
+                      card:
+                        - height: 76px
+                        - border: '1px solid #454545'
+                        - border-radius: 14px
+                        - background: >-
+                            [[[ return ((entity.state !== 'off' || states['switch.rika_regulator_firenet_priority']?.state === 'on') && String(entity.attributes.preset_mode ||
+                            '').toLowerCase() === 'comfort') ?
+                            'linear-gradient(145deg,#244b25,#0b1b0d)' :
+                            'linear-gradient(145deg,#111,#050505)'; ]]]
+                        - box-shadow: >-
+                            [[[ return ((entity.state !== 'off' || states['switch.rika_regulator_firenet_priority']?.state === 'on') && String(entity.attributes.preset_mode ||
+                            '').toLowerCase() === 'comfort') ? '0 0 0 2px #65ef42
+                            inset, 0 0 12px rgba(75,255,50,.22)' : 'none'; ]]]
+                        - border: >-
+                            [[[ return ((entity.state !== 'off' || states['switch.rika_regulator_firenet_priority']?.state === 'on') && String(entity.attributes.preset_mode ||
+                            '').toLowerCase() === 'comfort') ? '1px solid
+                            #65ef42' : '1px solid #454545'; ]]]
+                        - padding: 8px 4px
+                        - color: '#fff'
+                      grid:
+                        - grid-template-areas: '"i" "n"'
+                        - grid-template-rows: 1fr min-content
+                        - row-gap: 3px
+                      icon:
+                        - width: 25px
+                        - color: >-
+                            [[[ return ((entity.state !== 'off' || states['switch.rika_regulator_firenet_priority']?.state === 'on') && String(entity.attributes.preset_mode ||
+                            '').toLowerCase() === 'comfort') ? '#8dff79' :
+                            '#ff8500'; ]]]
+                        - justify-self: center
+                      name:
+                        - font-size: 12px
+                        - font-weight: '800'
+                        - color: '#fff'
+                        - justify-self: center
+                        - white-space: nowrap
+                    hold_action:
+                      action: more-info
+                    double_tap_action:
+                      action: none
+                    update_interval: 5
+          - type: entities
+            title: 📊  État technique
+            view_layout:
+              grid-area: technical
+            show_header_toggle: false
+            entities:
+              - entity: sensor.my_stove_my_stove_stove_status
+                name: État du poêle
+                icon: mdi:fire
+              - entity: sensor.my_stove_my_stove_main_state
+                name: État numérique
+                icon: mdi:monitor
+              - entity: sensor.my_stove_my_stove_diag_motor
+                name: Diagnostic moteur
+                icon: mdi:fan
+              - entity: sensor.my_stove_my_stove_fan_velocity
+                name: Vitesse ventilateur
+                icon: mdi:fan
+            card_mod:
+              style: >-
+                ha-card {height:250px;border:1px solid
+                #414141!important;border-radius:16px!important;background:linear-gradient(145deg,#111,#050505)!important;color:#fff!important;--primary-text-color:#fff;--secondary-text-color:#fff;}
+
+                .card-header
+                {color:#fff!important;font-size:19px!important;font-weight:800!important;}
+                .card-content {padding-top:4px!important;}
+                hui-generic-entity-row {min-height:42px;border-bottom:1px solid
+                #303030;} ha-icon {color:#ff8500!important;}
+          - type: entities
+            title: 🎛️  Régulation
+            view_layout:
+              grid-area: regulation
+            show_header_toggle: false
+            entities:
+              - entity: sensor.rika_regulator_calculated_power
+                name: Puissance calculée
+                icon: mdi:target
+              - entity: number.my_stove_heating_power
+                name: Puissance réelle
+                icon: mdi:chart-bar
+              - entity: sensor.rika_regulator_active_setpoint
+                name: Consigne active
+                icon: mdi:thermometer
+              - entity: sensor.rika_regulator_temperature_rate
+                name: Vitesse de variation
+                icon: mdi:trending-up
+              - entity: switch.rika_regulator_regulation
+                name: Régulation
+                icon: mdi:robot
+              - entity: switch.rika_regulator_boost
+                name: 🚀 Boost manuel 100 % – 30 min
+                icon: mdi:rocket-launch
+              - entity: switch.rika_regulator_firenet_priority
+                name: Priorité FireNet
+                icon: mdi:hand-back-right
+              - entity: sensor.rika_regulator_regulation_state
+                name: État de la régulation
+                icon: mdi:information-outline
+            card_mod:
+              style: >-
+                ha-card {height:390px;border:1px solid
+                #414141!important;border-radius:16px!important;background:linear-gradient(145deg,#111,#050505)!important;color:#fff!important;--primary-text-color:#fff;--secondary-text-color:#fff;}
+
+                .card-header
+                {color:#fff!important;font-size:19px!important;font-weight:800!important;}
+                hui-generic-entity-row {min-height:42px;border-bottom:1px solid
+                #303030;} ha-icon {color:#ff8500!important;}
+          - type: grid
+            view_layout:
+              grid-area: modes
+            columns: 3
+            square: false
+            cards:
+              - type: custom:button-card
+                entity: select.rika_regulator_mode
+                name: Télétravail
+                icon: mdi:home-variant
+                show_state: false
+                tap_action:
+                  action: javascript
+                  javascript: |
+                    [[[ hass.callService('select', 'select_option', {entity_id: entity.entity_id, option: entity.state === 'remote_work' ? 'auto' : 'remote_work'}); ]]]
+                styles:
+                  card:
+                    - height: 88px
+                    - border-radius: 14px
+                    - border: '1px solid #454545'
+                    - background: linear-gradient(145deg,#111,#050505)
+                    - color: '#fff'
+                    - padding: 7px 4px
+                  name:
+                    - font-size: 14px
+                    - font-weight: '800'
+                    - color: white
+                  icon:
+                    - width: 30px
+                    - color: '#ff8500'
+                triggers_update:
+                  - switch.rika_regulator_firenet_priority
+                state:
+                  - operator: template
+                    value: "[[[ return entity.state === 'remote_work' && states['switch.rika_regulator_firenet_priority']?.state === 'on'; ]]]"
+                    styles:
+                      card:
+                        - border: '1px dashed #65ef42'
+                        - opacity: '0.45'
+                      icon:
+                        - color: '#65ef42'
+                  - value: remote_work
+                    styles:
+                      card:
+                        - border: '2px solid #65ef42'
+                        - background: linear-gradient(145deg,#244b25,#0b1b0d)
+                        - box-shadow: 0 0 12px rgba(75,255,50,.25)
+                      icon:
+                        - color: '#65ef42'
+              - type: custom:button-card
+                entity: switch.rika_regulator_boost
+                name: Boost
+                icon: mdi:rocket-launch
+                show_state: false
+                tap_action:
+                  action: toggle
+                styles:
+                  card:
+                    - height: 88px
+                    - border-radius: 14px
+                    - border: '1px solid #454545'
+                    - background: linear-gradient(145deg,#111,#050505)
+                    - color: '#fff'
+                    - padding: 7px 4px
+                  name:
+                    - font-size: 14px
+                    - font-weight: '800'
+                    - color: white
+                  icon:
+                    - width: 30px
+                    - color: '#ff8500'
+                triggers_update:
+                  - switch.rika_regulator_firenet_priority
+                state:
+                  - operator: template
+                    value: "[[[ return entity.state === 'on' && states['switch.rika_regulator_firenet_priority']?.state === 'on'; ]]]"
+                    styles:
+                      card:
+                        - border: '1px dashed #65ef42'
+                        - opacity: '0.45'
+                      icon:
+                        - color: '#65ef42'
+                  - value: 'on'
+                    styles:
+                      card:
+                        - border: '2px solid #65ef42'
+                        - background: linear-gradient(145deg,#244b25,#0b1b0d)
+                        - box-shadow: 0 0 12px rgba(75,255,50,.25)
+                      icon:
+                        - color: '#65ef42'
+              - type: custom:button-card
+                entity: select.rika_regulator_mode
+                name: Vacances
+                icon: mdi:bag-suitcase
+                show_state: false
+                tap_action:
+                  action: javascript
+                  javascript: |
+                    [[[ hass.callService('select', 'select_option', {entity_id: entity.entity_id, option: entity.state === 'away' ? 'auto' : 'away'}); ]]]
+                styles:
+                  card:
+                    - height: 88px
+                    - border-radius: 14px
+                    - border: '1px solid #454545'
+                    - background: linear-gradient(145deg,#111,#050505)
+                    - color: '#fff'
+                    - padding: 7px 4px
+                  name:
+                    - font-size: 14px
+                    - font-weight: '800'
+                    - color: white
+                  icon:
+                    - width: 30px
+                    - color: '#ff8500'
+                triggers_update:
+                  - switch.rika_regulator_firenet_priority
+                state:
+                  - operator: template
+                    value: "[[[ return entity.state === 'away' && states['switch.rika_regulator_firenet_priority']?.state === 'on'; ]]]"
+                    styles:
+                      card:
+                        - border: '1px dashed #65ef42'
+                        - opacity: '0.45'
+                      icon:
+                        - color: '#65ef42'
+                  - value: away
+                    styles:
+                      card:
+                        - border: '2px solid #65ef42'
+                        - background: linear-gradient(145deg,#244b25,#0b1b0d)
+                        - box-shadow: 0 0 12px rgba(75,255,50,.25)
+                      icon:
+                        - color: '#65ef42'
+          - type: grid
+            view_layout:
+              grid-area: targets
+            columns: 4
+            square: false
+            cards:
+              - type: custom:button-card
+                entity: number.rika_regulator_comfort_setpoint
+                name: Confort
+                icon: mdi:home-variant
+                show_state: true
+                tap_action:
+                  action: more-info
+                styles:
+                  card:
+                    - height: 176px
+                    - min-height: 176px
+                    - box-sizing: border-box
+                    - border: '1px solid #454545'
+                    - border-radius: 16px
+                    - background: linear-gradient(145deg,#111,#050505)
+                    - color: '#fff'
+                    - padding: 8px 6px 5px
+                    - overflow: hidden
+                  name:
+                    - font-size: 13px
+                    - font-weight: '700'
+                    - color: '#ffffff'
+                    - white-space: nowrap
+                    - text-align: center
+                    - justify-self: center
+                    - width: 100%
+                    - line-height: 18px
+                  state:
+                    - font-size: 19px
+                    - font-weight: '900'
+                    - color: '#ff8500'
+                    - white-space: nowrap
+                    - text-align: center
+                    - justify-self: center
+                    - width: 100%
+                    - line-height: 24px
+                  icon:
+                    - width: 30px
+                    - color: '#ffffff'
+                    - justify-self: center
+                    - align-self: center
+                    - margin: 0 auto
+                  custom_fields:
+                    controls:
+                      - grid-area: controls
+                      - width: 100%
+                      - align-self: end
+                      - justify-self: center
+                      - padding-bottom: 0px
+                  grid:
+                    - grid-template-areas: '"i" "n" "s" "controls"'
+                    - grid-template-columns: 1fr
+                    - grid-template-rows: minmax(42px, 1fr) min-content min-content 58px
+                    - row-gap: 2px
+                    - justify-items: center
+                    - align-items: center
+                    - height: 100%
+                custom_fields:
+                  controls:
+                    card:
+                      type: horizontal-stack
+                      cards:
+                        - type: custom:button-card
+                          icon: mdi:minus
+                          show_name: false
+                          show_state: false
+                          tap_action:
+                            action: javascript
+                            javascript: |
+                              [[[ const s = states['number.rika_regulator_comfort_setpoint']; const v = Number(s.state) - Number(s.attributes.step || 0.5); hass.callService('number', 'set_value', {entity_id: 'number.rika_regulator_comfort_setpoint', value: Math.max(v, s.attributes.min ?? v)}); ]]]
+                          styles:
+                            card:
+                              - height: 42px
+                              - width: 42px
+                              - min-width: 42px
+                              - border: '2px solid #ffffff'
+                              - border-radius: 50%
+                              - background: '#080808'
+                              - box-shadow: none
+                              - padding: '0'
+                              - margin: 0 auto
+                            icon:
+                              - width: 20px
+                              - color: '#ffffff'
+                        - type: custom:button-card
+                          icon: mdi:plus
+                          show_name: false
+                          show_state: false
+                          tap_action:
+                            action: javascript
+                            javascript: |
+                              [[[ const s = states['number.rika_regulator_comfort_setpoint']; const v = Number(s.state) + Number(s.attributes.step || 0.5); hass.callService('number', 'set_value', {entity_id: 'number.rika_regulator_comfort_setpoint', value: Math.min(v, s.attributes.max ?? v)}); ]]]
+                          styles:
+                            card:
+                              - height: 42px
+                              - width: 42px
+                              - min-width: 42px
+                              - border: '2px solid #ffffff'
+                              - border-radius: 50%
+                              - background: '#080808'
+                              - box-shadow: none
+                              - padding: '0'
+                              - margin: 0 auto
+                            icon:
+                              - width: 20px
+                              - color: '#ffffff'
+                state_display: >-
+                  [[[ const n = Number(entity.state); return Number.isFinite(n)
+                  ? n.toLocaleString('fr-FR', {minimumFractionDigits: 1,
+                  maximumFractionDigits: 1}) + ' °C' : entity.state; ]]]
+              - type: custom:button-card
+                entity: number.rika_regulator_remote_work_setpoint
+                name: Télétravail
+                icon: mdi:laptop
+                show_state: true
+                tap_action:
+                  action: more-info
+                styles:
+                  card:
+                    - height: 176px
+                    - min-height: 176px
+                    - box-sizing: border-box
+                    - border: '1px solid #454545'
+                    - border-radius: 16px
+                    - background: linear-gradient(145deg,#111,#050505)
+                    - color: '#fff'
+                    - padding: 8px 6px 5px
+                    - overflow: hidden
+                  name:
+                    - font-size: 13px
+                    - font-weight: '700'
+                    - color: '#ffffff'
+                    - white-space: nowrap
+                    - text-align: center
+                    - justify-self: center
+                    - width: 100%
+                    - line-height: 18px
+                  state:
+                    - font-size: 19px
+                    - font-weight: '900'
+                    - color: '#ff8500'
+                    - white-space: nowrap
+                    - text-align: center
+                    - justify-self: center
+                    - width: 100%
+                    - line-height: 24px
+                  icon:
+                    - width: 30px
+                    - color: '#ffffff'
+                    - justify-self: center
+                    - align-self: center
+                    - margin: 0 auto
+                  custom_fields:
+                    controls:
+                      - grid-area: controls
+                      - width: 100%
+                      - align-self: end
+                      - justify-self: center
+                      - padding-bottom: 0px
+                  grid:
+                    - grid-template-areas: '"i" "n" "s" "controls"'
+                    - grid-template-columns: 1fr
+                    - grid-template-rows: minmax(42px, 1fr) min-content min-content 58px
+                    - row-gap: 2px
+                    - justify-items: center
+                    - align-items: center
+                    - height: 100%
+                custom_fields:
+                  controls:
+                    card:
+                      type: horizontal-stack
+                      cards:
+                        - type: custom:button-card
+                          icon: mdi:minus
+                          show_name: false
+                          show_state: false
+                          tap_action:
+                            action: javascript
+                            javascript: |
+                              [[[ const s = states['number.rika_regulator_remote_work_setpoint']; const v = Number(s.state) - Number(s.attributes.step || 0.5); hass.callService('number', 'set_value', {entity_id: 'number.rika_regulator_remote_work_setpoint', value: Math.max(v, s.attributes.min ?? v)}); ]]]
+                          styles:
+                            card:
+                              - height: 42px
+                              - width: 42px
+                              - min-width: 42px
+                              - border: '2px solid #ffffff'
+                              - border-radius: 50%
+                              - background: '#080808'
+                              - box-shadow: none
+                              - padding: '0'
+                              - margin: 0 auto
+                            icon:
+                              - width: 20px
+                              - color: '#ffffff'
+                        - type: custom:button-card
+                          icon: mdi:plus
+                          show_name: false
+                          show_state: false
+                          tap_action:
+                            action: javascript
+                            javascript: |
+                              [[[ const s = states['number.rika_regulator_remote_work_setpoint']; const v = Number(s.state) + Number(s.attributes.step || 0.5); hass.callService('number', 'set_value', {entity_id: 'number.rika_regulator_remote_work_setpoint', value: Math.min(v, s.attributes.max ?? v)}); ]]]
+                          styles:
+                            card:
+                              - height: 42px
+                              - width: 42px
+                              - min-width: 42px
+                              - border: '2px solid #ffffff'
+                              - border-radius: 50%
+                              - background: '#080808'
+                              - box-shadow: none
+                              - padding: '0'
+                              - margin: 0 auto
+                            icon:
+                              - width: 20px
+                              - color: '#ffffff'
+                state_display: >-
+                  [[[ const n = Number(entity.state); return Number.isFinite(n)
+                  ? n.toLocaleString('fr-FR', {minimumFractionDigits: 1,
+                  maximumFractionDigits: 1}) + ' °C' : entity.state; ]]]
+              - type: custom:button-card
+                entity: number.rika_regulator_eco_setpoint
+                name: Nuit
+                icon: mdi:moon-waning-crescent
+                show_state: true
+                tap_action:
+                  action: more-info
+                styles:
+                  card:
+                    - height: 176px
+                    - min-height: 176px
+                    - box-sizing: border-box
+                    - border: '1px solid #454545'
+                    - border-radius: 16px
+                    - background: linear-gradient(145deg,#111,#050505)
+                    - color: '#fff'
+                    - padding: 8px 6px 5px
+                    - overflow: hidden
+                  name:
+                    - font-size: 13px
+                    - font-weight: '700'
+                    - color: '#ffffff'
+                    - white-space: nowrap
+                    - text-align: center
+                    - justify-self: center
+                    - width: 100%
+                    - line-height: 18px
+                  state:
+                    - font-size: 19px
+                    - font-weight: '900'
+                    - color: '#ff8500'
+                    - white-space: nowrap
+                    - text-align: center
+                    - justify-self: center
+                    - width: 100%
+                    - line-height: 24px
+                  icon:
+                    - width: 30px
+                    - color: '#ffffff'
+                    - justify-self: center
+                    - align-self: center
+                    - margin: 0 auto
+                  custom_fields:
+                    controls:
+                      - grid-area: controls
+                      - width: 100%
+                      - align-self: end
+                      - justify-self: center
+                      - padding-bottom: 0px
+                  grid:
+                    - grid-template-areas: '"i" "n" "s" "controls"'
+                    - grid-template-columns: 1fr
+                    - grid-template-rows: minmax(42px, 1fr) min-content min-content 58px
+                    - row-gap: 2px
+                    - justify-items: center
+                    - align-items: center
+                    - height: 100%
+                custom_fields:
+                  controls:
+                    card:
+                      type: horizontal-stack
+                      cards:
+                        - type: custom:button-card
+                          icon: mdi:minus
+                          show_name: false
+                          show_state: false
+                          tap_action:
+                            action: javascript
+                            javascript: |
+                              [[[ const s = states['number.rika_regulator_eco_setpoint']; const v = Number(s.state) - Number(s.attributes.step || 0.5); hass.callService('number', 'set_value', {entity_id: 'number.rika_regulator_eco_setpoint', value: Math.max(v, s.attributes.min ?? v)}); ]]]
+                          styles:
+                            card:
+                              - height: 42px
+                              - width: 42px
+                              - min-width: 42px
+                              - border: '2px solid #ffffff'
+                              - border-radius: 50%
+                              - background: '#080808'
+                              - box-shadow: none
+                              - padding: '0'
+                              - margin: 0 auto
+                            icon:
+                              - width: 20px
+                              - color: '#ffffff'
+                        - type: custom:button-card
+                          icon: mdi:plus
+                          show_name: false
+                          show_state: false
+                          tap_action:
+                            action: javascript
+                            javascript: |
+                              [[[ const s = states['number.rika_regulator_eco_setpoint']; const v = Number(s.state) + Number(s.attributes.step || 0.5); hass.callService('number', 'set_value', {entity_id: 'number.rika_regulator_eco_setpoint', value: Math.min(v, s.attributes.max ?? v)}); ]]]
+                          styles:
+                            card:
+                              - height: 42px
+                              - width: 42px
+                              - min-width: 42px
+                              - border: '2px solid #ffffff'
+                              - border-radius: 50%
+                              - background: '#080808'
+                              - box-shadow: none
+                              - padding: '0'
+                              - margin: 0 auto
+                            icon:
+                              - width: 20px
+                              - color: '#ffffff'
+                state_display: >-
+                  [[[ const n = Number(entity.state); return Number.isFinite(n)
+                  ? n.toLocaleString('fr-FR', {minimumFractionDigits: 1,
+                  maximumFractionDigits: 1}) + ' °C' : entity.state; ]]]
+              - type: custom:button-card
+                entity: number.rika_regulator_away_setpoint
+                name: Vacances
+                icon: mdi:bag-suitcase
+                show_state: true
+                tap_action:
+                  action: more-info
+                styles:
+                  card:
+                    - height: 176px
+                    - min-height: 176px
+                    - box-sizing: border-box
+                    - border: '1px solid #454545'
+                    - border-radius: 16px
+                    - background: linear-gradient(145deg,#111,#050505)
+                    - color: '#fff'
+                    - padding: 8px 6px 5px
+                    - overflow: hidden
+                  name:
+                    - font-size: 13px
+                    - font-weight: '700'
+                    - color: '#ffffff'
+                    - white-space: nowrap
+                    - text-align: center
+                    - justify-self: center
+                    - width: 100%
+                    - line-height: 18px
+                  state:
+                    - font-size: 19px
+                    - font-weight: '900'
+                    - color: '#ff8500'
+                    - white-space: nowrap
+                    - text-align: center
+                    - justify-self: center
+                    - width: 100%
+                    - line-height: 24px
+                  icon:
+                    - width: 30px
+                    - color: '#ffffff'
+                    - justify-self: center
+                    - align-self: center
+                    - margin: 0 auto
+                  custom_fields:
+                    controls:
+                      - grid-area: controls
+                      - width: 100%
+                      - align-self: end
+                      - justify-self: center
+                      - padding-bottom: 0px
+                  grid:
+                    - grid-template-areas: '"i" "n" "s" "controls"'
+                    - grid-template-columns: 1fr
+                    - grid-template-rows: minmax(42px, 1fr) min-content min-content 58px
+                    - row-gap: 2px
+                    - justify-items: center
+                    - align-items: center
+                    - height: 100%
+                custom_fields:
+                  controls:
+                    card:
+                      type: horizontal-stack
+                      cards:
+                        - type: custom:button-card
+                          icon: mdi:minus
+                          show_name: false
+                          show_state: false
+                          tap_action:
+                            action: javascript
+                            javascript: |
+                              [[[ const s = states['number.rika_regulator_away_setpoint']; const v = Number(s.state) - Number(s.attributes.step || 0.5); hass.callService('number', 'set_value', {entity_id: 'number.rika_regulator_away_setpoint', value: Math.max(v, s.attributes.min ?? v)}); ]]]
+                          styles:
+                            card:
+                              - height: 42px
+                              - width: 42px
+                              - min-width: 42px
+                              - border: '2px solid #ffffff'
+                              - border-radius: 50%
+                              - background: '#080808'
+                              - box-shadow: none
+                              - padding: '0'
+                              - margin: 0 auto
+                            icon:
+                              - width: 20px
+                              - color: '#ffffff'
+                        - type: custom:button-card
+                          icon: mdi:plus
+                          show_name: false
+                          show_state: false
+                          tap_action:
+                            action: javascript
+                            javascript: |
+                              [[[ const s = states['number.rika_regulator_away_setpoint']; const v = Number(s.state) + Number(s.attributes.step || 0.5); hass.callService('number', 'set_value', {entity_id: 'number.rika_regulator_away_setpoint', value: Math.min(v, s.attributes.max ?? v)}); ]]]
+                          styles:
+                            card:
+                              - height: 42px
+                              - width: 42px
+                              - min-width: 42px
+                              - border: '2px solid #ffffff'
+                              - border-radius: 50%
+                              - background: '#080808'
+                              - box-shadow: none
+                              - padding: '0'
+                              - margin: 0 auto
+                            icon:
+                              - width: 20px
+                              - color: '#ffffff'
+                state_display: >-
+                  [[[ const n = Number(entity.state); return Number.isFinite(n)
+                  ? n.toLocaleString('fr-FR', {minimumFractionDigits: 1,
+                  maximumFractionDigits: 1}) + ' °C' : entity.state; ]]]
+          - type: vertical-stack
+            view_layout:
+              grid-area: planning
+            cards:
+              - type: custom:button-card
+                entity: select.rika_regulator_mode
+                name: Planning
+                icon: mdi:calendar-clock
+                show_state: false
+                show_label: true
+                triggers_update:
+                  - sensor.rika_regulator_active_setpoint
+                  - switch.rika_regulator_firenet_priority
+                label: |-
+                  [[[
+                    const sp = states['sensor.rika_regulator_active_setpoint'];
+                    const names = {auto: 'AUTO', comfort: 'CONFORT', eco: 'ÉCO', remote_work: 'TÉLÉTRAVAIL', away: 'VACANCES'};
+                    const eff = names[sp?.attributes?.mode] || '—';
+                    const t = Number(sp?.state);
+                    const temp = Number.isFinite(t) ? ` · ${t.toLocaleString('fr-FR', {maximumFractionDigits: 1})} °C` : '';
+                    if (states['switch.rika_regulator_firenet_priority']?.state === 'on') return 'SUSPENDU · PRIORITÉ FIRENET';
+                    return `${entity.state === 'auto' ? 'ACTIF' : 'IGNORÉ'} · MODE : ${eff}${temp}`;
+                  ]]]
+                tap_action:
+                  action: more-info
+                styles:
+                  card:
+                    - height: 112px
+                    - border: >-
+                        [[[ return (entity.state === 'auto' && !(states['switch.rika_regulator_firenet_priority']?.state === 'on')) ? '1px solid #65ef42' :
+                        '1px solid #414141'; ]]]
+                    - border-radius: 16px
+                    - background: >-
+                        [[[ return (entity.state === 'auto' && !(states['switch.rika_regulator_firenet_priority']?.state === 'on')) ?
+                        'linear-gradient(145deg,#244b25,#0b1b0d)' :
+                        'linear-gradient(145deg,#111,#050505)'; ]]]
+                    - box-shadow: >-
+                        [[[ return (entity.state === 'auto' && !(states['switch.rika_regulator_firenet_priority']?.state === 'on')) ? '0 0 0 2px #65ef42
+                        inset, 0 0 12px rgba(75,255,50,.22)' : 'none'; ]]]
+                    - padding: 14px 16px
+                    - color: '#fff'
+                  grid:
+                    - grid-template-areas: '"i n" "i l"'
+                    - grid-template-columns: 38px 1fr
+                    - grid-template-rows: min-content min-content
+                    - column-gap: 8px
+                    - align-items: center
+                  icon:
+                    - width: 28px
+                    - color: >-
+                        [[[ return (entity.state === 'auto' && !(states['switch.rika_regulator_firenet_priority']?.state === 'on')) ? '#65ef42' :
+                        '#ff8500'; ]]]
+                  name:
+                    - font-size: 19px
+                    - font-weight: '900'
+                    - color: '#fff'
+                  label:
+                    - font-size: 14px
+                    - font-weight: '700'
+                    - color: >-
+                        [[[ return (entity.state === 'auto' && !(states['switch.rika_regulator_firenet_priority']?.state === 'on')) ? '#9aff87' :
+                        '#ffad55'; ]]]
+                    - white-space: normal
+          - type: custom:apexcharts-card
+            view_layout:
+              grid-area: pelletsday
+            graph_span: 7d
+            header:
+              show: true
+              title: 📅 Granulés & température extérieure – 7 jours
+              show_states: true
+              colorize_states: true
+            apex_config:
+              chart:
+                height: 270
+                background: transparent
+                toolbar:
+                  show: false
+              theme:
+                mode: dark
+              grid:
+                borderColor: '#383838'
+                strokeDashArray: 3
+              legend:
+                show: true
+                labels:
+                  colors: '#ffffff'
+              tooltip:
+                theme: dark
+              xaxis:
+                labels:
+                  style:
+                    colors: '#ffffff'
+              yaxis:
+                - id: pellets
+                  min: 0
+                  decimalsInFloat: 1
+                  title:
+                    text: Granulés (kg)
+                    style:
+                      color: '#3ca9ff'
+                  labels:
+                    style:
+                      colors: '#3ca9ff'
+                - id: temperature
+                  opposite: true
+                  decimalsInFloat: 1
+                  title:
+                    text: Température (°C)
+                    style:
+                      color: '#ff9500'
+                  labels:
+                    style:
+                      colors: '#ff9500'
+            yaxis:
+              - id: pellets
+                min: 0
+              - id: temperature
+                opposite: true
+            series:
+              - entity: sensor.my_stove_my_stove_stove_consumption
+                name: Consommation de granulés (kg)
+                type: column
+                yaxis_id: pellets
+                color: '#3ca9ff'
+                statistics:
+                  type: state
+                  period: hour
+                  align: end
+                group_by:
+                  duration: 1d
+                  func: diff
+              - entity: sensor.outdoor_temperature
+                name: Température extérieure moyenne (°C)
+                type: line
+                yaxis_id: temperature
+                color: '#ff9500'
+                stroke_width: 3
+                statistics:
+                  type: mean
+                  period: day
+                  align: start
+                group_by:
+                  duration: 1d
+                  func: avg
+            card_mod:
+              style: >-
+                ha-card {border:1px solid
+                #414141!important;border-radius:16px!important;background:linear-gradient(145deg,#111,#050505)!important;color:#fff!important;--primary-text-color:#fff;--secondary-text-color:#fff;}
+          - type: custom:apexcharts-card
+            view_layout:
+              grid-area: pelletsweek
+            graph_span: 56d
+            header:
+              show: true
+              title: 📊 Granulés & température extérieure – 8 semaines
+              show_states: true
+              colorize_states: true
+            apex_config:
+              chart:
+                height: 270
+                background: transparent
+                toolbar:
+                  show: false
+              theme:
+                mode: dark
+              grid:
+                borderColor: '#383838'
+                strokeDashArray: 3
+              legend:
+                show: true
+                labels:
+                  colors: '#ffffff'
+              tooltip:
+                theme: dark
+              xaxis:
+                labels:
+                  style:
+                    colors: '#ffffff'
+              yaxis:
+                - id: pellets
+                  min: 0
+                  decimalsInFloat: 1
+                  title:
+                    text: Granulés (kg)
+                    style:
+                      color: '#3ca9ff'
+                  labels:
+                    style:
+                      colors: '#3ca9ff'
+                - id: temperature
+                  opposite: true
+                  decimalsInFloat: 1
+                  title:
+                    text: Température (°C)
+                    style:
+                      color: '#ff9500'
+                  labels:
+                    style:
+                      colors: '#ff9500'
+            yaxis:
+              - id: pellets
+                min: 0
+              - id: temperature
+                opposite: true
+            series:
+              - entity: sensor.my_stove_my_stove_stove_consumption
+                name: Consommation de granulés (kg)
+                type: column
+                yaxis_id: pellets
+                color: '#3ca9ff'
+                statistics:
+                  type: state
+                  period: hour
+                  align: end
+                group_by:
+                  duration: 1w
+                  func: diff
+              - entity: sensor.outdoor_temperature
+                name: Température extérieure moyenne (°C)
+                type: line
+                yaxis_id: temperature
+                color: '#ff9500'
+                stroke_width: 3
+                statistics:
+                  type: mean
+                  period: day
+                  align: start
+                group_by:
+                  duration: 1w
+                  func: avg
+            card_mod:
+              style: >-
+                ha-card {border:1px solid
+                #414141!important;border-radius:16px!important;background:linear-gradient(145deg,#111,#050505)!important;color:#fff!important;--primary-text-color:#fff;--secondary-text-color:#fff;}
+          - type: custom:apexcharts-card
+            view_layout:
+              grid-area: tempgraph
+            header:
+              show: true
+              title: 🌡️  Température pièce / consigne – 24 h
+              show_states: false
+            graph_span: 24h
+            span:
+              start: day
+            apex_config:
+              chart:
+                height: 200
+                background: transparent
+                toolbar:
+                  show: false
+              theme:
+                mode: dark
+              grid:
+                borderColor: '#383838'
+                strokeDashArray: 3
+              legend:
+                show: true
+                labels:
+                  colors: '#ffffff'
+              xaxis:
+                labels:
+                  style:
+                    colors: '#ffffff'
+              yaxis:
+                min: 16
+                max: 24
+                tickAmount: 8
+                labels:
+                  style:
+                    colors: '#ffffff'
+              tooltip:
+                theme: dark
+            yaxis:
+              - id: temperature
+                decimals: 1
+                min: 16
+                max: 24
+            series:
+              - entity: sensor.my_stove_my_stove_room_temperature
+                name: Température pièce
+                type: area
+                color: '#ff8500'
+                stroke_width: 3
+                opacity: 0.22
+                group_by:
+                  func: avg
+                  duration: 5min
+              - entity: sensor.rika_regulator_active_setpoint
+                name: Consigne
+                type: line
+                color: '#00d9ef'
+                stroke_width: 3
+                curve: stepline
+                yaxis_id: temperature
+                group_by:
+                  func: last
+                  duration: 5min
+            card_mod:
+              style: >-
+                ha-card {border:1px solid
+                #414141!important;border-radius:16px!important;background:linear-gradient(145deg,#111,#050505)!important;color:#fff!important;--primary-text-color:#fff;--secondary-text-color:#fff;}
+          - type: custom:apexcharts-card
+            view_layout:
+              grid-area: powergraph
+            header:
+              show: true
+              title: ▮▮  Puissance demandée / calculée – 24 h
+              show_states: false
+            graph_span: 24h
+            span:
+              start: day
+            apex_config:
+              chart:
+                height: 200
+                background: transparent
+                toolbar:
+                  show: false
+              theme:
+                mode: dark
+              grid:
+                borderColor: '#383838'
+                strokeDashArray: 3
+              legend:
+                show: true
+                labels:
+                  colors: '#ffffff'
+              xaxis:
+                labels:
+                  style:
+                    colors: '#ffffff'
+              yaxis:
+                min: 0
+                max: 100
+                tickAmount: 5
+                labels:
+                  style:
+                    colors: '#ffffff'
+              tooltip:
+                theme: dark
+            yaxis:
+              - id: power
+                min: 0
+                max: 100
+                decimals: 0
+            series:
+              - entity: sensor.rika_regulator_calculated_power
+                name: Puissance calculée
+                type: area
+                color: '#ff8500'
+                stroke_width: 3
+                opacity: 0.22
+                group_by:
+                  func: avg
+                  duration: 5min
+              - entity: number.my_stove_heating_power
+                name: Puissance demandée
+                type: line
+                color: '#00d9ef'
+                stroke_width: 3
+                curve: stepline
+                yaxis_id: power
+                group_by:
+                  func: last
+                  duration: 5min
+            card_mod:
+              style: >-
+                ha-card {border:1px solid
+                #414141!important;border-radius:16px!important;background:linear-gradient(145deg,#111,#050505)!important;color:#fff!important;--primary-text-color:#fff;--secondary-text-color:#fff;}
+          - type: entities
+            title: Réglages avancés
+            view_layout:
+              grid-area: advanced
+            entities:
+              - entity: number.my_stove_room_power_request
+                name: Demande de puissance pièce
+              - entity: number.my_stove_set_back_temperature
+                name: Température réduite native
+              - entity: number.my_stove_set_frost_protection_temperature
+                name: Température hors-gel
+              - entity: number.my_stove_temperature_offset
+                name: Correction température
+              - entity: number.rika_regulator_maximum_power
+                name: Puissance maximale
+              - entity: number.rika_regulator_minimum_power
+                name: Puissance minimale
+              - entity: number.rika_regulator_inertia_anticipation
+                name: Anticipation de l'inertie
+              - entity: number.rika_regulator_modulation_band
+                name: Bande de modulation
+              - entity: number.rika_regulator_hysteresis
+                name: Hystérésis
+              - entity: number.rika_regulator_startup_power
+                name: Puissance au démarrage
+              - entity: number.rika_regulator_startup_power_duration
+                name: Durée de la puissance de démarrage
+              - entity: number.rika_regulator_relaunch_gap
+                name: Écart de relance
+              - entity: number.rika_regulator_relaunch_power
+                name: Puissance de relance
+              - entity: number.rika_regulator_minimum_run_time
+                name: Durée minimale de chauffe
+              - entity: number.rika_regulator_minimum_off_time
+                name: Durée minimale d'arrêt
+              - entity: number.rika_regulator_firenet_priority_max_duration
+                name: Durée max. priorité FireNet
+            card_mod:
+              style: >-
+                ha-card {border:1px solid
+                #414141!important;border-radius:14px!important;background:#090909!important;color:#fff!important;--primary-text-color:#fff;--secondary-text-color:#fff;}

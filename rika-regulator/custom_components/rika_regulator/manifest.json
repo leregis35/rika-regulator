@@ -1,0 +1,14 @@
+{
+  "domain": "rika_regulator",
+  "name": "RIKA Regulator",
+  "after_dependencies": ["rika_firenet"],
+  "codeowners": ["@leregis35"],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://github.com/leregis35/rika-regulator",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/leregis35/rika-regulator/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}

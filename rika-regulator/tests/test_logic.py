@@ -1,0 +1,302 @@
+"""Tests of the pure regulation logic (no Home Assistant needed)."""
+
+from __future__ import annotations
+
+import pathlib
+import sys
+
+sys.path.insert(
+    0, str(pathlib.Path(__file__).parents[1] / "custom_components" / "rika_regulator")
+)
+
+import logic  # noqa: E402
+from logic import (  # noqa: E402
+    CMD_HVAC,
+    CMD_POWER,
+    CMD_PRESET,
+    Inputs,
+    Memory,
+    Setpoints,
+    Settings,
+    active_setpoint,
+    compute_power,
+    decide,
+    real_mode,
+    temperature_rate,
+)
+
+S = Settings(power_max=80, power_min=50, anticipation_min=30, band=1.0)
+NOW = 1_000_000.0
+OLD = NOW - 10_000
+
+
+def inputs(**kw) -> Inputs:
+    base = dict(
+        now=NOW,
+        room_temp=21.0,
+        setpoint=21.0,
+        rate=0.0,
+        status="running",
+        hvac="heat",
+        preset="none",
+        power=60,
+        boost=False,
+    )
+    base.update(kw)
+    return Inputs(**base)
+
+
+def memory(**kw) -> Memory:
+    base = dict(
+        expected_mode="heat",
+        expected_power=60,
+        last_command=OLD,
+        last_power_command=OLD,
+        last_start=OLD,
+        last_stop=OLD,
+        running_since=OLD,
+    )
+    base.update(kw)
+    return Memory(**base)
+
+
+# --- compute_power -------------------------------------------------------------
+
+
+def test_power_table_matches_v43_package():
+    # (temp, rate) -> expected, values validated with the YAML V4.3 package
+    expected = {
+        (18.0, 0): 100,
+        (19.0, 1.5): 90,
+        (19.5, 1.0): 80,
+        (20.0, 0): 80,
+        (20.5, 1.0): 65,
+        (20.8, 0): 70,
+        (21.0, 0): 65,
+        (21.0, 1.0): 50,
+        (21.3, 0): 55,
+    }
+    for (temp, rate), power in expected.items():
+        assert compute_power(temp, 21.0, rate, S) == power, (temp, rate)
+
+
+def test_power_boost_is_100():
+    assert compute_power(21.4, 21.0, 2.0, S, boost=True) == 100
+
+
+def test_power_min_never_above_max():
+    settings = Settings(power_max=50, power_min=70)
+    assert compute_power(21.4, 21.0, 0, settings) == 50
+
+
+def test_power_rate_is_clamped():
+    assert compute_power(20.0, 21.0, 50, S) == compute_power(20.0, 21.0, 3, S)
+
+
+# --- real_mode -------------------------------------------------------------------
+
+
+def test_real_mode():
+    assert real_mode("off", "comfort") == "off_comfort"
+    assert real_mode("off", "none") == "off"
+    assert real_mode("heat", "comfort") == "comfort"
+    assert real_mode("heat", "none") == "heat"
+    assert real_mode("auto", None) == "auto"
+    assert real_mode("unavailable", None) is None
+
+
+# --- decide ------------------------------------------------------------------------
+
+
+def test_initial_sync():
+    d = decide(inputs(), Memory(), S)
+    assert d.commands == []
+    assert d.memory.expected_mode == "heat"
+    assert d.memory.expected_power == 60
+
+
+def test_missing_data_does_nothing():
+    d = decide(inputs(room_temp=None), memory(), S)
+    assert d.reason == "missing_data" and d.commands == []
+
+
+def test_external_change_detected_after_grace():
+    d = decide(inputs(power=90), memory(), S)
+    assert d.firenet_detected
+
+
+def test_external_change_waits_cloud_grace():
+    d = decide(inputs(power=90), memory(last_command=NOW - 60), S)
+    assert not d.firenet_detected and d.reason == "waiting_cloud"
+
+
+def test_comfort_chosen_in_firenet_while_off_is_detected():
+    d = decide(
+        inputs(hvac="off", preset="comfort", status="stove_off"),
+        memory(expected_mode="off"),
+        S,
+    )
+    assert d.firenet_detected
+
+
+def test_stop_at_high_threshold():
+    d = decide(inputs(room_temp=21.5), memory(), S)
+    assert d.commands == [(CMD_HVAC, "off")]
+    assert d.memory.expected_mode == "off"
+    assert d.memory.last_stop == NOW
+
+
+def test_stop_waits_min_run_unless_large_overshoot():
+    recent = memory(last_start=NOW - 600)
+    # no stop yet: the stove goes to minimum power instead
+    assert decide(inputs(room_temp=21.6), recent, S).commands == [(CMD_POWER, 50)]
+    assert decide(inputs(room_temp=22.0), recent, S).commands == [(CMD_HVAC, "off")]
+
+
+def test_stop_keeps_comfort_preset_as_expected():
+    d = decide(
+        inputs(room_temp=21.6, hvac="heat", preset="comfort"),
+        memory(expected_mode="comfort"),
+        S,
+    )
+    assert d.memory.expected_mode == "off_comfort"
+
+
+def test_start_at_low_threshold_with_100():
+    d = decide(
+        inputs(room_temp=20.5, hvac="off", status="stove_off", power=50),
+        memory(expected_mode="off", expected_power=50),
+        S,
+    )
+    assert d.commands == [(CMD_POWER, 100), (CMD_HVAC, "heat"), (CMD_PRESET, "none")]
+    assert d.memory.expected_power == 100 and d.memory.last_start == NOW
+
+
+def test_no_start_before_min_off():
+    d = decide(
+        inputs(room_temp=20.0, hvac="off", status="stove_off", power=50),
+        memory(expected_mode="off", expected_power=50, last_stop=NOW - 300),
+        S,
+    )
+    assert d.commands == []
+
+
+def test_no_start_during_burn_off():
+    d = decide(
+        inputs(room_temp=20.0, hvac="off", status="burn_off", power=50),
+        memory(expected_mode="off", expected_power=50),
+        S,
+    )
+    assert d.commands == []
+
+
+def test_boost_starts_below_high_threshold():
+    d = decide(
+        inputs(room_temp=21.2, hvac="off", status="stove_off", power=50, boost=True),
+        memory(expected_mode="off", expected_power=50),
+        S,
+    )
+    assert (CMD_HVAC, "heat") in d.commands
+
+
+def test_comfort_not_burning_is_switched_off():
+    d = decide(
+        inputs(hvac="heat", preset="comfort", status="standby"),
+        memory(expected_mode="comfort"),
+        S,
+    )
+    assert d.commands == [(CMD_HVAC, "off")]
+
+
+def test_comfort_burning_goes_manual():
+    for status in ("running", "clean", "ignition_on", "starting_up"):
+        d = decide(
+            inputs(room_temp=20.8, hvac="heat", preset="comfort", status=status),
+            memory(expected_mode="comfort"),
+            S,
+        )
+        assert d.commands == [(CMD_HVAC, "heat"), (CMD_PRESET, "none")], status
+
+
+def test_modulation():
+    d = decide(inputs(room_temp=20.8, power=60), memory(), S)
+    assert d.commands == [(CMD_POWER, 70)]
+    assert d.memory.expected_power == 70
+
+
+def test_no_modulation_during_startup_boost():
+    d = decide(inputs(room_temp=20.8), memory(running_since=NOW - 120), S)
+    assert d.commands == []
+
+
+def test_no_modulation_too_often_unless_boost():
+    m = memory(last_power_command=NOW - 120)
+    assert decide(inputs(room_temp=20.8), m, S).commands == []
+    assert decide(inputs(room_temp=20.8, boost=True), m, S).commands == [(CMD_POWER, 100)]
+
+
+def test_no_modulation_while_cleaning():
+    d = decide(inputs(room_temp=20.8, status="clean"), memory(), S)
+    assert d.commands == []
+
+
+# --- setpoint & rate -------------------------------------------------------------------
+
+
+def test_active_setpoint():
+    sp = Setpoints(comfort=21, eco=18, remote_work=20.5, away=16)
+    assert active_setpoint("auto", True, sp) == (21, "comfort")
+    assert active_setpoint("auto", False, sp) == (18, "eco")
+    assert active_setpoint("auto", None, sp) == (21, "comfort")
+    assert active_setpoint("remote_work", False, sp) == (20.5, "remote_work")
+    assert active_setpoint("away", True, sp) == (16, "away")
+
+
+def test_temperature_rate():
+    samples = [(t * 60.0, 20.0 + t * 0.01) for t in range(11)]  # +0.6 °C/h
+    assert temperature_rate(samples) == 0.6
+    assert temperature_rate(samples[:3]) == 0.0  # span too short
+    assert temperature_rate([]) == 0.0
+
+
+def test_module_has_no_homeassistant_import():
+    source = pathlib.Path(logic.__file__).read_text(encoding="utf-8")
+    assert "import homeassistant" not in source and "from homeassistant" not in source
+
+
+# --- tunable startup & relaunch ------------------------------------------------------
+
+
+def test_startup_power_and_duration_are_settings():
+    settings = Settings(startup_power=80, startup_min=10)
+    d = decide(
+        inputs(room_temp=20.5, hvac="off", status="stove_off", power=50),
+        memory(expected_mode="off", expected_power=50),
+        settings,
+    )
+    assert d.commands[0] == (CMD_POWER, 80)
+    # still within the 10 min startup phase after 6 min: no modulation
+    m = memory(running_since=NOW - 360)
+    assert decide(inputs(room_temp=20.8), m, settings).commands == []
+
+
+def test_boost_start_is_always_100():
+    settings = Settings(startup_power=70)
+    d = decide(
+        inputs(room_temp=21.2, hvac="off", status="stove_off", power=50, boost=True),
+        memory(expected_mode="off", expected_power=50),
+        settings,
+    )
+    assert d.commands[0] == (CMD_POWER, 100)
+
+
+def test_relaunch_settings():
+    settings = Settings(power_max=80, power_min=50, relaunch_gap=2.0, relaunch_power=90)
+    assert compute_power(18.0, 21.0, 0, settings) == 90  # gap 3 >= 2
+    assert compute_power(19.25, 21.0, 0, settings) == 85  # ramp 1.5 -> 2.0
+    assert compute_power(19.5, 21.0, 0, settings) == 80  # gap 1.5: ramp start
+
+
+def test_relaunch_disabled_with_power_max():
+    settings = Settings(power_max=80, power_min=50, relaunch_power=80)
+    assert compute_power(17.0, 21.0, 0, settings) == 80

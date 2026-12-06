@@ -1,0 +1,165 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "RIKA Regulator",
+        "description": "Choisissez le poêle (entité climate de l'intégration Rika Firenet).",
+        "data": {
+          "name": "Nom",
+          "climate_entity": "Poêle"
+        }
+      },
+      "entities": {
+        "title": "Entités du poêle",
+        "description": "Les entités trouvées sur l'appareil du poêle sont pré-remplies. Vérifiez-les.",
+        "data": {
+          "power_entity": "Puissance de chauffe",
+          "status_entity": "Statut du poêle",
+          "room_temperature_entity": "Température de la pièce",
+          "outdoor_temperature_entity": "Température extérieure (facultatif)",
+          "schedule_entity": "Planning confort (facultatif)"
+        },
+        "data_description": {
+          "power_entity": "Entité « number » de la puissance du poêle (Rika Firenet : …_heating_power).",
+          "status_entity": "Capteur du statut du poêle (Rika Firenet : …_stove_status).",
+          "room_temperature_entity": "Température utilisée pour la régulation. La sonde du poêle convient ; une sonde éloignée du poêle est préférable.",
+          "outdoor_temperature_entity": "Utilisée pour les statistiques aujourd'hui et pour de futures fonctions.",
+          "schedule_entity": "En mode Auto : allumé = consigne Confort, éteint = consigne Éco. Sans planning, Auto = Confort."
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "Ce poêle est déjà régulé."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "RIKA Regulator",
+        "data": {
+          "power_entity": "Puissance de chauffe",
+          "status_entity": "Statut du poêle",
+          "room_temperature_entity": "Température de la pièce",
+          "outdoor_temperature_entity": "Température extérieure (facultatif)",
+          "schedule_entity": "Planning confort (facultatif)",
+          "remote_work_end": "Fin du télétravail",
+          "boost_duration": "Durée du boost",
+          "notifications": "Notifier quand FireNet prend la main"
+        },
+        "data_description": {
+          "power_entity": "Entité « number » de la puissance du poêle (Rika Firenet : …_heating_power).",
+          "status_entity": "Capteur du statut du poêle (Rika Firenet : …_stove_status).",
+          "room_temperature_entity": "Température utilisée pour la régulation. La sonde du poêle convient ; une sonde éloignée du poêle est préférable.",
+          "outdoor_temperature_entity": "Utilisée pour les statistiques aujourd'hui et pour de futures fonctions.",
+          "schedule_entity": "En mode Auto : allumé = consigne Confort, éteint = consigne Éco. Sans planning, Auto = Confort.",
+          "remote_work_end": "Chaque jour à cette heure, le mode Télétravail repasse en Auto.",
+          "boost_duration": "Le boost force 100 % pendant cette durée.",
+          "notifications": "Notification persistante quand un changement fait hors de Home Assistant met la régulation en pause."
+        }
+      }
+    }
+  },
+  "entity": {
+    "switch": {
+      "regulation": {
+        "name": "Régulation"
+      },
+      "firenet_priority": {
+        "name": "Priorité FireNet"
+      },
+      "boost": {
+        "name": "Boost"
+      }
+    },
+    "select": {
+      "mode": {
+        "name": "Mode",
+        "state": {
+          "auto": "Auto (planning)",
+          "comfort": "Confort",
+          "eco": "Éco",
+          "remote_work": "Télétravail",
+          "away": "Vacances"
+        }
+      }
+    },
+    "number": {
+      "setpoint_comfort": {
+        "name": "Consigne Confort"
+      },
+      "setpoint_eco": {
+        "name": "Consigne Éco"
+      },
+      "setpoint_remote_work": {
+        "name": "Consigne Télétravail"
+      },
+      "setpoint_away": {
+        "name": "Consigne Vacances"
+      },
+      "power_max": {
+        "name": "Puissance maximale"
+      },
+      "power_min": {
+        "name": "Puissance minimale"
+      },
+      "anticipation": {
+        "name": "Anticipation de l'inertie"
+      },
+      "band": {
+        "name": "Bande de modulation"
+      },
+      "hysteresis": {
+        "name": "Hystérésis"
+      },
+      "min_run": {
+        "name": "Durée minimale de chauffe"
+      },
+      "min_off": {
+        "name": "Durée minimale d'arrêt"
+      },
+      "startup_power": {
+        "name": "Puissance au démarrage"
+      },
+      "startup_duration": {
+        "name": "Durée de la puissance de démarrage"
+      },
+      "relaunch_gap": {
+        "name": "Écart de relance"
+      },
+      "relaunch_power": {
+        "name": "Puissance de relance"
+      },
+      "firenet_max_duration": {
+        "name": "Durée max. priorité FireNet"
+      }
+    },
+    "sensor": {
+      "active_setpoint": {
+        "name": "Consigne active"
+      },
+      "calculated_power": {
+        "name": "Puissance calculée"
+      },
+      "predicted_temperature": {
+        "name": "Température prévue"
+      },
+      "temperature_rate": {
+        "name": "Vitesse de variation"
+      },
+      "regulation_state": {
+        "name": "État de la régulation",
+        "state": {
+          "disabled": "Régulation désactivée",
+          "firenet_priority": "Priorité FireNet",
+          "ignition": "Allumage",
+          "heating": "Chauffe - modulation",
+          "cleaning": "Nettoyage automatique",
+          "shutdown": "Extinction",
+          "waiting": "Arrêt - attente du seuil bas",
+          "stove_other": "Autre état du poêle (voir attributs)",
+          "unavailable": "Poêle indisponible"
+        }
+      }
+    }
+  }
+}
