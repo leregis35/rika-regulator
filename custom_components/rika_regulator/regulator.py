@@ -7,7 +7,7 @@ import logging
 import time
 from collections import deque
 from dataclasses import asdict, fields, replace
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.components import persistent_notification
@@ -42,6 +42,7 @@ from .const import (
     CONF_REMOTE_WORK_END,
     CONF_ROOM_TEMP,
     CONF_SCHEDULE,
+    CONF_SCHEDULE_DAY,
     CONF_STATUS,
     DEFAULT_BOOST_DURATION,
     DEFAULT_FIRENET_MAX_H,
@@ -125,6 +126,16 @@ class RikaRegulator:
             conf.get(CONF_BOOST_DURATION, DEFAULT_BOOST_DURATION)
         )
         self.notifications: bool = conf.get(CONF_NOTIFICATIONS, DEFAULT_NOTIFICATIONS)
+        days = {
+            day: conf.get(CONF_SCHEDULE_DAY.format(day), logic.DEFAULT_SCHEDULE[day])
+            for day in logic.DAYS
+        }
+        try:
+            self.week = logic.parse_schedule(days)
+        except ValueError as err:
+            _LOGGER.warning("Invalid schedule for %s, using the default schedule", err)
+            self.week = logic.parse_schedule(logic.DEFAULT_SCHEDULE)
+        self.schedule_text = days
 
         # Persisted state
         self.pilot = False
@@ -144,6 +155,8 @@ class RikaRegulator:
         self.predicted: float | None = None
         self.calculated_power: int | None = None
         self.last_reason = ""
+        self.comfort_period: bool | None = None
+        self.next_change: datetime | None = None
 
         self._samples: deque[tuple[float, float]] = deque(maxlen=240)
         self._store: Store = Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}")
@@ -262,11 +275,26 @@ class RikaRegulator:
     def boost(self) -> bool:
         return self.boost_until > time.time()
 
-    def _schedule_on(self) -> bool | None:
-        if not self.schedule_id:
-            return None
-        state = self._state(self.schedule_id)
-        return None if state is None else state == "on"
+    def _update_schedule(self) -> None:
+        """Comfort period from the external schedule entity if set,
+        otherwise from the built-in weekly schedule."""
+        if self.schedule_id:
+            state = self._state(self.schedule_id)
+            self.comfort_period = None if state is None else state == "on"
+            next_event = self._attr(self.schedule_id, "next_event")
+            if isinstance(next_event, str):
+                next_event = dt_util.parse_datetime(next_event)
+            self.next_change = next_event if isinstance(next_event, datetime) else None
+            return
+        now = dt_util.now()
+        minute = now.hour * 60 + now.minute
+        on, delta = logic.schedule_state(self.week, now.weekday(), minute)
+        self.comfort_period = on
+        self.next_change = (
+            None
+            if delta < 0
+            else now.replace(second=0, microsecond=0) + timedelta(minutes=delta)
+        )
 
     def _inputs(self, now: float) -> logic.Inputs:
         return logic.Inputs(
@@ -300,15 +328,6 @@ class RikaRegulator:
         elif entity_id == self.status_id:
             if old_s in logic.IGNITION_STATES and new_s in logic.RUNNING_STATES:
                 self.memory = replace(self.memory, running_since=time.time())
-        elif entity_id == self.schedule_id:
-            if (
-                old_s not in INVALID_STATES
-                and new_s not in INVALID_STATES
-                and old_s != new_s
-                and self.firenet
-            ):
-                self.hass.async_create_task(self.async_release_firenet())
-                return
         self.hass.async_create_task(self.async_evaluate())
 
     async def _on_tick(self, _now: Any) -> None:
@@ -365,8 +384,19 @@ class RikaRegulator:
             if self.firenet and now - self.firenet_since >= self.firenet_max_h * 3600:
                 self._release_firenet_now(now)
 
+            previous_period = self.comfort_period
+            self._update_schedule()
+            if (
+                self.firenet
+                and previous_period is not None
+                and self.comfort_period is not None
+                and previous_period != self.comfort_period
+            ):
+                # A schedule change gives control back to Home Assistant.
+                self._release_firenet_now(now)
+
             self.setpoint, self.effective_mode = logic.active_setpoint(
-                self.mode, self._schedule_on(), self.setpoints
+                self.mode, self.comfort_period, self.setpoints
             )
             self.rate = logic.temperature_rate(list(self._samples))
             temp = self.room_temp
@@ -581,7 +611,10 @@ class RikaRegulator:
                 "outdoor_temperature": self.outdoor_id,
                 "schedule": self.schedule_id,
             },
+            "schedule": self.schedule_text,
             "runtime": {
+                "comfort_period": self.comfort_period,
+                "next_change": self.next_change.isoformat() if self.next_change else None,
                 "setpoint": self.setpoint,
                 "effective_mode": self.effective_mode,
                 "rate": self.rate,

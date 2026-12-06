@@ -35,12 +35,24 @@ moins de granulés.
 
 ## Installation
 
-1. HACS → ⋮ → **Dépôts personnalisés** → ajoutez `https://github.com/leregis35/rika-regulator`,
-   catégorie **Intégration**.
-2. Installez **RIKA Regulator** et redémarrez Home Assistant.
-3. **Paramètres → Appareils et services → Ajouter une intégration → RIKA Regulator** :
+1. **Home Assistant 2026.11 et plus récent :** **Paramètres → Marketplace → Ajouter depuis un lien**
+   → `https://github.com/leregis35/rika-regulator` (catégorie **Intégration**), puis installez.
+   **Versions antérieures :** HACS → ⋮ → **Dépôts personnalisés** → même adresse, catégorie
+   **Intégration**, installez puis redémarrez Home Assistant.
+2. **Paramètres → Appareils et services → Ajouter une intégration → RIKA Regulator** :
    choisissez le poêle, vérifiez les entités pré-remplies, puis activez l'interrupteur
    **Régulation**.
+
+## Planning Confort
+
+L'intégration a un **planning hebdomadaire intégré** : une ligne par jour avec les plages
+Confort, par exemple `06:00-08:30, 17:30-22:30` (**Configurer**, 2e étape). En mode **Auto**,
+la consigne Confort s'applique pendant ces plages et la consigne Éco en dehors ; un jour vide
+= Éco toute la journée. Par défaut : semaine `06:00-08:30, 17:30-22:30`, week-end
+`07:30-23:00`. Le capteur **Plage Confort** indique la plage en cours et la prochaine bascule.
+
+Vous préférez l'éditeur graphique de l'entrée *Planning* de Home Assistant ? Choisissez-la
+comme **Planning externe** dans les options : elle remplace alors le planning intégré.
 
 ## Réglages de la courbe
 

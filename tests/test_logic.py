@@ -5,6 +5,8 @@ from __future__ import annotations
 import pathlib
 import sys
 
+import pytest
+
 sys.path.insert(
     0, str(pathlib.Path(__file__).parents[1] / "custom_components" / "rika_regulator")
 )
@@ -14,6 +16,7 @@ from logic import (  # noqa: E402
     CMD_HVAC,
     CMD_POWER,
     CMD_PRESET,
+    DEFAULT_SCHEDULE,
     Inputs,
     Memory,
     Setpoints,
@@ -21,7 +24,10 @@ from logic import (  # noqa: E402
     active_setpoint,
     compute_power,
     decide,
+    parse_day,
+    parse_schedule,
     real_mode,
+    schedule_state,
     temperature_rate,
 )
 
@@ -300,3 +306,41 @@ def test_relaunch_settings():
 def test_relaunch_disabled_with_power_max():
     settings = Settings(power_max=80, power_min=50, relaunch_power=80)
     assert compute_power(17.0, 21.0, 0, settings) == 80
+
+
+# --- built-in schedule --------------------------------------------------------------------
+
+
+
+def test_parse_day():
+    assert parse_day("06:00-08:30, 17:30-22:30") == [(360, 510), (1050, 1350)]
+    assert parse_day("17:30-22:30; 6:00-8:30") == [(360, 510), (1050, 1350)]
+    assert parse_day("") == []
+    assert parse_day("20:00-24:00") == [(1200, 1440)]
+    for bad in ("08:00", "09:00-08:00", "25:00-26:00", "06:00-08:00, 07:00-09:00", "abc"):
+        with pytest.raises(ValueError):
+            parse_day(bad)
+
+
+def test_parse_schedule_reports_day():
+    with pytest.raises(ValueError, match="wed"):
+        parse_schedule({**DEFAULT_SCHEDULE, "wed": "nope"})
+
+
+def test_schedule_state():
+    week = parse_schedule(DEFAULT_SCHEDULE)
+    # Monday 07:00 -> comfort, change at 08:30
+    assert schedule_state(week, 0, 420) == (True, 90)
+    # Monday 09:00 -> eco, comfort at 17:30
+    assert schedule_state(week, 0, 540) == (False, 510)
+    # Friday 23:00 -> eco, Saturday comfort at 07:30
+    assert schedule_state(week, 4, 1380) == (False, 60 + 450)
+    # Sunday 23:30 -> eco, Monday 06:00
+    assert schedule_state(week, 6, 1410) == (False, 30 + 360)
+
+
+def test_schedule_until_midnight_and_empty_week():
+    week = parse_schedule({**DEFAULT_SCHEDULE, "mon": "20:00-24:00", "tue": "00:00-06:00"})
+    assert schedule_state(week, 0, 1300) == (True, 140 + 360)  # Monday 21:40 -> Tue 06:00
+    empty = parse_schedule({d: "" for d in DEFAULT_SCHEDULE})
+    assert schedule_state(empty, 2, 600) == (False, -1)

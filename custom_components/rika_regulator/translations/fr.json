@@ -17,14 +17,14 @@
           "status_entity": "Statut du poêle",
           "room_temperature_entity": "Température de la pièce",
           "outdoor_temperature_entity": "Température extérieure (facultatif)",
-          "schedule_entity": "Planning confort (facultatif)"
+          "schedule_entity": "Planning externe (facultatif)"
         },
         "data_description": {
           "power_entity": "Entité « number » de la puissance du poêle (Rika Firenet : …_heating_power).",
           "status_entity": "Capteur du statut du poêle (Rika Firenet : …_stove_status).",
           "room_temperature_entity": "Température utilisée pour la régulation. La sonde du poêle convient ; une sonde éloignée du poêle est préférable.",
           "outdoor_temperature_entity": "Utilisée pour les statistiques aujourd'hui et pour de futures fonctions.",
-          "schedule_entity": "En mode Auto : allumé = consigne Confort, éteint = consigne Éco. Sans planning, Auto = Confort."
+          "schedule_entity": "Entité schedule/input_boolean facultative qui remplace le planning intégré (allumé = Confort, éteint = Éco). Laissez vide pour utiliser le planning intégré."
         }
       }
     },
@@ -41,7 +41,7 @@
           "status_entity": "Statut du poêle",
           "room_temperature_entity": "Température de la pièce",
           "outdoor_temperature_entity": "Température extérieure (facultatif)",
-          "schedule_entity": "Planning confort (facultatif)",
+          "schedule_entity": "Planning externe (facultatif)",
           "remote_work_end": "Fin du télétravail",
           "boost_duration": "Durée du boost",
           "notifications": "Notifier quand FireNet prend la main"
@@ -51,15 +51,36 @@
           "status_entity": "Capteur du statut du poêle (Rika Firenet : …_stove_status).",
           "room_temperature_entity": "Température utilisée pour la régulation. La sonde du poêle convient ; une sonde éloignée du poêle est préférable.",
           "outdoor_temperature_entity": "Utilisée pour les statistiques aujourd'hui et pour de futures fonctions.",
-          "schedule_entity": "En mode Auto : allumé = consigne Confort, éteint = consigne Éco. Sans planning, Auto = Confort.",
+          "schedule_entity": "Entité schedule/input_boolean facultative qui remplace le planning intégré (allumé = Confort, éteint = Éco). Laissez vide pour utiliser le planning intégré.",
           "remote_work_end": "Chaque jour à cette heure, le mode Télétravail repasse en Auto.",
           "boost_duration": "Le boost force 100 % pendant cette durée.",
           "notifications": "Notification persistante quand un changement fait hors de Home Assistant met la régulation en pause."
         }
+      },
+      "schedule": {
+        "title": "Planning Confort",
+        "description": "Plages Confort de chaque jour, par ex. 06:00-08:30, 17:30-22:30. En dehors de ces plages, la consigne Éco s'applique ; laissez un jour vide pour Éco toute la journée. Ignoré si une entité planning est choisie à l'étape précédente.",
+        "data": {
+          "schedule_mon": "Lundi",
+          "schedule_tue": "Mardi",
+          "schedule_wed": "Mercredi",
+          "schedule_thu": "Jeudi",
+          "schedule_fri": "Vendredi",
+          "schedule_sat": "Samedi",
+          "schedule_sun": "Dimanche"
+        }
       }
+    },
+    "error": {
+      "invalid_schedule": "Plages invalides : utilisez HH:MM-HH:MM séparées par des virgules, sans chevauchement."
     }
   },
   "entity": {
+    "binary_sensor": {
+      "comfort_period": {
+        "name": "Plage Confort"
+      }
+    },
     "switch": {
       "regulation": {
         "name": "Régulation"

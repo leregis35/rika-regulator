@@ -16,6 +16,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import selector
 
+from . import logic
 from .const import (
     CONF_BOOST_DURATION,
     CONF_CLIMATE,
@@ -25,6 +26,7 @@ from .const import (
     CONF_REMOTE_WORK_END,
     CONF_ROOM_TEMP,
     CONF_SCHEDULE,
+    CONF_SCHEDULE_DAY,
     CONF_STATUS,
     DEFAULT_BOOST_DURATION,
     DEFAULT_NAME,
@@ -137,18 +139,22 @@ class RikaRegulatorConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class RikaRegulatorOptionsFlow(OptionsFlow):
-    """Change the entities and options."""
+    """Change the entities, options and built-in schedule."""
+
+    def __init__(self) -> None:
+        self._options: dict[str, Any] = {}
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Single options step."""
+        """Step 1: entities and options."""
         current = {**self.config_entry.data, **self.config_entry.options}
         if user_input is not None:
             # Optional entities removed by the user must be cleared.
             for key in (CONF_OUTDOOR_TEMP, CONF_SCHEDULE):
                 user_input.setdefault(key, "")
-            return self.async_create_entry(data=user_input)
+            self._options = user_input
+            return await self.async_step_schedule()
         schema = entities_schema(current).extend(
             {
                 vol.Required(
@@ -174,3 +180,41 @@ class RikaRegulatorOptionsFlow(OptionsFlow):
             }
         )
         return self.async_show_form(step_id="init", data_schema=schema)
+
+    async def async_step_schedule(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Step 2: built-in weekly schedule (comfort periods)."""
+        current = {**self.config_entry.data, **self.config_entry.options}
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            days = {
+                day: user_input.get(CONF_SCHEDULE_DAY.format(day), "") or ""
+                for day in logic.DAYS
+            }
+            for day, text in days.items():
+                try:
+                    logic.parse_day(text)
+                except ValueError:
+                    errors[CONF_SCHEDULE_DAY.format(day)] = "invalid_schedule"
+            if not errors:
+                data = {**self._options}
+                data.update({CONF_SCHEDULE_DAY.format(d): t for d, t in days.items()})
+                return self.async_create_entry(data=data)
+        defaults = user_input or current
+        schema = vol.Schema(
+            {
+                vol.Optional(
+                    CONF_SCHEDULE_DAY.format(day),
+                    description={
+                        "suggested_value": defaults.get(
+                            CONF_SCHEDULE_DAY.format(day), logic.DEFAULT_SCHEDULE[day]
+                        )
+                    },
+                ): selector.TextSelector()
+                for day in logic.DAYS
+            }
+        )
+        return self.async_show_form(
+            step_id="schedule", data_schema=schema, errors=errors
+        )

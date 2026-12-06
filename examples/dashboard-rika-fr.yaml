@@ -1211,6 +1211,7 @@ views:
                 triggers_update:
                   - sensor.rika_regulator_active_setpoint
                   - switch.rika_regulator_firenet_priority
+                  - binary_sensor.rika_regulator_comfort_period
                 label: |-
                   [[[
                     const sp = states['sensor.rika_regulator_active_setpoint'];
@@ -1219,7 +1220,9 @@ views:
                     const t = Number(sp?.state);
                     const temp = Number.isFinite(t) ? ` · ${t.toLocaleString('fr-FR', {maximumFractionDigits: 1})} °C` : '';
                     if (states['switch.rika_regulator_firenet_priority']?.state === 'on') return 'SUSPENDU · PRIORITÉ FIRENET';
-                    return `${entity.state === 'auto' ? 'ACTIF' : 'IGNORÉ'} · MODE : ${eff}${temp}`;
+                    const nx = states['binary_sensor.rika_regulator_comfort_period']?.attributes?.next_change;
+                    const next = (entity.state === 'auto' && nx) ? `<br>Prochaine bascule : ${new Date(nx).toLocaleString('fr-FR', {weekday: 'short', hour: '2-digit', minute: '2-digit'})}` : '';
+                    return `${entity.state === 'auto' ? 'ACTIF' : 'IGNORÉ'} · MODE : ${eff}${temp}${next}`;
                   ]]]
                 tap_action:
                   action: more-info

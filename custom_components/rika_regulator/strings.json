@@ -17,14 +17,14 @@
           "status_entity": "Stove status",
           "room_temperature_entity": "Room temperature",
           "outdoor_temperature_entity": "Outdoor temperature (optional)",
-          "schedule_entity": "Comfort schedule (optional)"
+          "schedule_entity": "External schedule (optional)"
         },
         "data_description": {
           "power_entity": "Number entity of the stove heating power (Rika Firenet: …_heating_power).",
           "status_entity": "Sensor giving the stove status (Rika Firenet: …_stove_status).",
           "room_temperature_entity": "Temperature used for the regulation. The stove sensor works; a sensor away from the stove is better.",
           "outdoor_temperature_entity": "Used for statistics today and for future features.",
-          "schedule_entity": "In Auto mode: on = Comfort setpoint, off = Eco setpoint. Without a schedule, Auto = Comfort."
+          "schedule_entity": "Optional schedule/input_boolean entity replacing the built-in schedule (on = Comfort, off = Eco). Leave empty to use the built-in schedule."
         }
       }
     },
@@ -41,7 +41,7 @@
           "status_entity": "Stove status",
           "room_temperature_entity": "Room temperature",
           "outdoor_temperature_entity": "Outdoor temperature (optional)",
-          "schedule_entity": "Comfort schedule (optional)",
+          "schedule_entity": "External schedule (optional)",
           "remote_work_end": "End of remote work",
           "boost_duration": "Boost duration",
           "notifications": "Notify when FireNet takes over"
@@ -51,15 +51,36 @@
           "status_entity": "Sensor giving the stove status (Rika Firenet: …_stove_status).",
           "room_temperature_entity": "Temperature used for the regulation. The stove sensor works; a sensor away from the stove is better.",
           "outdoor_temperature_entity": "Used for statistics today and for future features.",
-          "schedule_entity": "In Auto mode: on = Comfort setpoint, off = Eco setpoint. Without a schedule, Auto = Comfort.",
+          "schedule_entity": "Optional schedule/input_boolean entity replacing the built-in schedule (on = Comfort, off = Eco). Leave empty to use the built-in schedule.",
           "remote_work_end": "Every day at this time, Remote work mode goes back to Auto.",
           "boost_duration": "Boost forces 100 % for this duration.",
           "notifications": "Persistent notification when a change made outside Home Assistant pauses the regulation."
         }
+      },
+      "schedule": {
+        "title": "Comfort schedule",
+        "description": "Comfort periods of each day, e.g. 06:00-08:30, 17:30-22:30. Outside these periods the Eco setpoint applies; leave a day empty for Eco all day. Ignored if a schedule entity is selected in the previous step.",
+        "data": {
+          "schedule_mon": "Monday",
+          "schedule_tue": "Tuesday",
+          "schedule_wed": "Wednesday",
+          "schedule_thu": "Thursday",
+          "schedule_fri": "Friday",
+          "schedule_sat": "Saturday",
+          "schedule_sun": "Sunday"
+        }
       }
+    },
+    "error": {
+      "invalid_schedule": "Invalid periods: use HH:MM-HH:MM separated by commas, without overlaps."
     }
   },
   "entity": {
+    "binary_sensor": {
+      "comfort_period": {
+        "name": "Comfort period"
+      }
+    },
     "switch": {
       "regulation": {
         "name": "Regulation"

@@ -42,7 +42,15 @@ start/stop cycles and less pellet consumption.
 
 ## Installation
 
-### HACS
+### Home Assistant 2026.11 and newer (Marketplace)
+
+Since 2026.11, HACS is built into Home Assistant as the **Marketplace**.
+
+1. **Settings → Marketplace → Add from link** → `https://github.com/leregis35/rika-regulator`
+   (category **Integration**).
+2. Install **RIKA Regulator**.
+
+### Older versions (HACS)
 
 1. HACS → ⋮ → **Custom repositories** → add `https://github.com/leregis35/rika-regulator`
    with the category **Integration**.
@@ -60,12 +68,25 @@ folder and restart Home Assistant.
 1. Give a name and pick the stove (`climate` entity of Rika Firenet).
 2. Check the entities pre-filled from the stove device:
    heating power (`number.…_heating_power`), status (`sensor.…_stove_status`),
-   room temperature, and optionally an outdoor temperature and a comfort
-   schedule (`schedule`, `input_boolean` or `binary_sensor`).
+   room temperature, and optionally an outdoor temperature.
 3. Turn on the **Regulation** switch.
 
-Options (⚙️ on the integration): entities, end time of the Remote work mode
-(default 17:30), boost duration (default 30 min), notifications.
+Options (**Configure** on the integration): entities, end time of the Remote work
+mode (default 17:30), boost duration (default 30 min), notifications, then the
+**comfort schedule**.
+
+### Comfort schedule
+
+The integration has a **built-in weekly schedule**: one line per day with the
+comfort periods, for example `06:00-08:30, 17:30-22:30`. In **Auto** mode the
+Comfort setpoint applies during these periods and the Eco setpoint outside them;
+leave a day empty for Eco all day. Defaults: weekdays `06:00-08:30, 17:30-22:30`,
+weekend `07:30-23:00`. The **Comfort period** binary sensor shows the current
+period and the next change.
+
+Prefer the graphical editor of the Home Assistant *Schedule* helper? Select it as
+**External schedule** in the options: it then replaces the built-in schedule
+(on = Comfort, off = Eco).
 
 ## Entities
 
@@ -75,6 +96,7 @@ Options (⚙️ on the integration): entities, end time of the Remote work mode
 | `switch` FireNet priority | On while a FireNet/stove change is respected; turn off to give control back to HA |
 | `switch` Boost | 100 % for the boost duration (starts the stove if below the high threshold) |
 | `select` Mode | Auto (schedule) · Comfort · Eco · Remote work · Away |
+| `binary_sensor` Comfort period | On during a comfort period (attribute `next_change`) |
 | `number` Comfort / Eco / Remote work / Away setpoint | Setpoints of each mode |
 | `number` Maximum / Minimum power | Modulation range (default 80 % / 50 %) |
 | `number` Inertia anticipation | Prediction horizon (default 30 min) |
@@ -113,7 +135,7 @@ Options (⚙️ on the integration): entities, end time of the Remote work mode
 - **FireNet priority**: every command sent by HA is remembered. If the stove mode
   or power differs from it for more than 3 minutes, the change came from outside
   (FireNet app, stove panel): the regulation pauses and a notification is shown.
-  It resumes at the next schedule change, after the maximum duration, when you
+  It resumes at the next schedule change (built-in or external), after the maximum duration, when you
   change the mode, a setpoint or the boost in HA, or when you send a command to
   the stove from HA. The event `rika_regulator_firenet_priority`
   (`entry_id`, `active`) is fired on each change.

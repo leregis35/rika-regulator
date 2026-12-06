@@ -195,3 +195,58 @@ async def test_example_dashboards_use_existing_entities(hass: HomeAssistant) -> 
         assert used, path
         assert used <= existing, (path.name, sorted(used - existing))
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_builtin_schedule_drives_auto_mode(hass: HomeAssistant, freezer) -> None:
+    from homeassistant.util import dt as dt_util
+
+    set_stove(hass)
+    freezer.move_to(dt_util.as_utc(dt_util.parse_datetime("2026-12-07T07:00:00").replace(tzinfo=dt_util.get_default_time_zone())))
+    entry = await setup_entry(hass)
+    reg = entry.runtime_data
+    await reg.async_evaluate()
+    await hass.async_block_till_done()
+    assert hass.states.get("binary_sensor.rika_regulator_comfort_period").state == "on"
+    assert hass.states.get("sensor.rika_regulator_active_setpoint").state == "21.0"
+    nxt = hass.states.get("binary_sensor.rika_regulator_comfort_period").attributes["next_change"]
+    assert "08:30" in nxt
+
+    freezer.move_to(dt_util.as_utc(dt_util.parse_datetime("2026-12-07T10:00:00").replace(tzinfo=dt_util.get_default_time_zone())))
+    await reg.async_evaluate()
+    await hass.async_block_till_done()
+    assert hass.states.get("binary_sensor.rika_regulator_comfort_period").state == "off"
+    assert hass.states.get("sensor.rika_regulator_active_setpoint").state == "18.0"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_options_flow_schedule_validation(hass: HomeAssistant) -> None:
+    set_stove(hass)
+    entry = await setup_entry(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["step_id"] == "init"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_POWER: POWER,
+            CONF_STATUS: STATUS,
+            CONF_ROOM_TEMP: ROOM,
+            "remote_work_end": "17:30:00",
+            "boost_duration": 30,
+            "notifications": True,
+        },
+    )
+    assert result["step_id"] == "schedule"
+    days = {f"schedule_{d}": "06:00-08:30" for d in ("mon", "tue", "wed", "thu", "fri", "sat", "sun")}
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {**days, "schedule_wed": "08:00-07:00"}
+    )
+    assert result["errors"] == {"schedule_wed": "invalid_schedule"}
+    with patch("custom_components.rika_regulator.regulator.COMMAND_DELAY_S", 0):
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {**days, "schedule_sun": ""}
+        )
+        await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options["schedule_sun"] == ""
+    assert entry.options["schedule_mon"] == "06:00-08:30"
+    assert await hass.config_entries.async_unload(entry.entry_id)

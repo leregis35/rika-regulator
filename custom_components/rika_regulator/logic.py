@@ -386,3 +386,88 @@ def temperature_rate(
     if den == 0:
         return 0.0
     return round(num / den * 3600, 2)
+
+
+# --- Built-in weekly schedule ----------------------------------------------------------------
+
+DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+DEFAULT_SCHEDULE = {
+    "mon": "06:00-08:30, 17:30-22:30",
+    "tue": "06:00-08:30, 17:30-22:30",
+    "wed": "06:00-08:30, 17:30-22:30",
+    "thu": "06:00-08:30, 17:30-22:30",
+    "fri": "06:00-08:30, 17:30-22:30",
+    "sat": "07:30-23:00",
+    "sun": "07:30-23:00",
+}
+
+
+def _minutes(text: str) -> int:
+    hours, _, minutes = text.strip().partition(":")
+    h, m = int(hours), int(minutes or 0)
+    if not (0 <= h <= 24 and 0 <= m < 60) or (h == 24 and m):
+        raise ValueError(text)
+    return h * 60 + m
+
+
+def parse_day(text: str | None) -> list[tuple[int, int]]:
+    """Parse ``"06:00-08:30, 17:30-22:30"`` into sorted minute ranges.
+
+    An empty text means no comfort period that day. ``24:00`` is accepted as
+    an end time. Raises ``ValueError`` on invalid or overlapping ranges.
+    """
+    ranges: list[tuple[int, int]] = []
+    for part in (text or "").replace(";", ",").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        start, sep, end = part.partition("-")
+        if not sep:
+            raise ValueError(part)
+        a, b = _minutes(start), _minutes(end)
+        if a >= b:
+            raise ValueError(part)
+        ranges.append((a, b))
+    ranges.sort()
+    for (_, end), (start, _) in zip(ranges, ranges[1:], strict=False):
+        if start < end:
+            raise ValueError("overlap")
+    return ranges
+
+
+def parse_schedule(days: dict[str, str | None]) -> dict[str, list[tuple[int, int]]]:
+    """Parse a whole week (invalid days raise ``ValueError`` with the day key)."""
+    week = {}
+    for day in DAYS:
+        try:
+            week[day] = parse_day(days.get(day, DEFAULT_SCHEDULE[day]))
+        except ValueError as err:
+            raise ValueError(day) from err
+    return week
+
+
+def schedule_state(
+    week: dict[str, list[tuple[int, int]]], weekday: int, minute: int
+) -> tuple[bool, int]:
+    """Return (comfort now, minutes until the next change), looking up to
+    8 days ahead. ``weekday`` is 0 for Monday; ``minute`` is minutes since
+    midnight."""
+
+    def is_on(day: int, m: int) -> bool:
+        return any(a <= m < b for a, b in week[DAYS[day % 7]])
+
+    now_on = is_on(weekday, minute)
+    # Candidate change points: every range boundary of the next 8 days.
+    for offset in range(8):
+        day = (weekday + offset) % 7
+        points = sorted({p for r in week[DAYS[day]] for p in r} | {0})
+        for point in points:
+            delta = offset * 1440 + point - minute
+            if delta <= 0:
+                continue
+            nd, nm = (weekday + (offset * 1440 + point) // 1440) % 7, point % 1440
+            if point == 1440:
+                nd, nm = (day + 1) % 7, 0
+            if is_on(nd, nm) != now_on:
+                return now_on, delta
+    return now_on, -1

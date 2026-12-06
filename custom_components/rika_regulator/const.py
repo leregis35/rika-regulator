@@ -15,6 +15,7 @@ CONF_SCHEDULE = "schedule_entity"
 CONF_REMOTE_WORK_END = "remote_work_end"
 CONF_BOOST_DURATION = "boost_duration"
 CONF_NOTIFICATIONS = "notifications"
+CONF_SCHEDULE_DAY = "schedule_{}"  # built-in schedule, one text per day
 
 DEFAULT_NAME = "RIKA"
 DEFAULT_REMOTE_WORK_END = "17:30:00"
@@ -23,6 +24,7 @@ DEFAULT_NOTIFICATIONS = True
 DEFAULT_FIRENET_MAX_H = 3.0
 
 PLATFORMS: list[Platform] = [
+    Platform.BINARY_SENSOR,
     Platform.SWITCH,
     Platform.SELECT,
     Platform.NUMBER,
