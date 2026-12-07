@@ -90,6 +90,9 @@
       },
       "boost": {
         "name": "Boost"
+      },
+      "preheat": {
+        "name": "Anticipated start"
       }
     },
     "select": {
@@ -152,6 +155,9 @@
       },
       "firenet_max_duration": {
         "name": "FireNet priority max duration"
+      },
+      "preheat_max_lead": {
+        "name": "Anticipated start max lead"
       }
     },
     "sensor": {
@@ -180,6 +186,12 @@
           "stove_other": "Other stove state (see attributes)",
           "unavailable": "Stove unavailable"
         }
+      },
+      "learned_heating_rate": {
+        "name": "Learned heating rate"
+      },
+      "anticipated_start": {
+        "name": "Anticipated start time"
       }
     }
   }

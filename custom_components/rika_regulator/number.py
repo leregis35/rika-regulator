@@ -47,6 +47,7 @@ NUMBERS = (
     NumberSpec("startup_duration", "mdi:timer-outline", 0, 30, 1, UnitOfTime.MINUTES),
     NumberSpec("relaunch_gap", "mdi:arrow-collapse-up", 0.5, 5, 0.1, UnitOfTemperature.CELSIUS),
     NumberSpec("relaunch_power", "mdi:fire-circle", 45, 100, 5, PERCENTAGE),
+    NumberSpec("preheat_max_lead", "mdi:clock-start", 0.5, 6, 0.5, UnitOfTime.HOURS),
     NumberSpec("firenet_max_duration", "mdi:timer-sand", 0.5, 24, 0.5, UnitOfTime.HOURS),
 )
 

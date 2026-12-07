@@ -48,9 +48,11 @@ from .const import (
     DEFAULT_FIRENET_MAX_H,
     DEFAULT_NAME,
     DEFAULT_NOTIFICATIONS,
+    DEFAULT_PREHEAT_MAX_LEAD_H,
     DEFAULT_REMOTE_WORK_END,
     DOMAIN,
     EVENT_FIRENET_PRIORITY,
+    RISE_MAX_S,
     SIGNAL_UPDATE,
     STATE_CLEANING,
     STATE_DISABLED,
@@ -88,6 +90,7 @@ NUMBER_FIELDS: dict[str, tuple[str, str]] = {
     "relaunch_gap": ("settings", "relaunch_gap"),
     "relaunch_power": ("settings", "relaunch_power"),
     "firenet_max_duration": ("self", "firenet_max_h"),
+    "preheat_max_lead": ("self", "preheat_max_lead_h"),
 }
 # Changing these is a user choice that takes control back from FireNet.
 RELEASE_ON_CHANGE = {
@@ -147,6 +150,9 @@ class RikaRegulator:
         self.settings = logic.Settings()
         self.firenet_max_h = DEFAULT_FIRENET_MAX_H
         self.memory = logic.Memory()
+        self.preheat_enabled = False
+        self.preheat_max_lead_h = DEFAULT_PREHEAT_MAX_LEAD_H
+        self.rise_samples: list[logic.RiseSample] = []
 
         # Runtime values (exposed by sensors)
         self.setpoint: float | None = None
@@ -157,6 +163,13 @@ class RikaRegulator:
         self.last_reason = ""
         self.comfort_period: bool | None = None
         self.next_change: datetime | None = None
+        self.learned_rate = logic.DEFAULT_RATE
+        self.learned_lag = logic.DEFAULT_LAG_MIN
+        self.preheat_start: datetime | None = None
+        self.preheat_minutes: float | None = None
+        self.preheating = False
+        self._preheat_until = 0.0
+        self._rise: dict[str, Any] | None = None
 
         self._samples: deque[tuple[float, float]] = deque(maxlen=240)
         self._store: Store = Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}")
@@ -181,6 +194,15 @@ class RikaRegulator:
         self.setpoints = _restore(logic.Setpoints, data.get("setpoints"))
         self.settings = _restore(logic.Settings, data.get("settings"))
         self.memory = _restore(logic.Memory, data.get("memory"))
+        self.preheat_enabled = bool(data.get("preheat_enabled", False))
+        self.preheat_max_lead_h = float(
+            data.get("preheat_max_lead_h", DEFAULT_PREHEAT_MAX_LEAD_H)
+        )
+        self.rise_samples = [
+            _restore(logic.RiseSample, item)
+            for item in data.get("rise_samples", [])
+            if isinstance(item, dict) and "rate" in item
+        ][-logic.MAX_SAMPLES :]
 
     @callback
     def async_start(self) -> None:
@@ -237,6 +259,9 @@ class RikaRegulator:
             "setpoints": asdict(self.setpoints),
             "settings": asdict(self.settings),
             "memory": asdict(self.memory),
+            "preheat_enabled": self.preheat_enabled,
+            "preheat_max_lead_h": self.preheat_max_lead_h,
+            "rise_samples": [asdict(sample) for sample in self.rise_samples],
         }
 
     @callback
@@ -328,11 +353,113 @@ class RikaRegulator:
         elif entity_id == self.status_id:
             if old_s in logic.IGNITION_STATES and new_s in logic.RUNNING_STATES:
                 self.memory = replace(self.memory, running_since=time.time())
+            if new_s in logic.IGNITION_STATES and old_s not in logic.BURNING_STATES:
+                self._start_rise()
         self.hass.async_create_task(self.async_evaluate())
 
     async def _on_tick(self, _now: Any) -> None:
         self._add_sample()
+        self._track_rise()
         await self.async_evaluate()
+
+    # ------------------------------------------------------------ learning
+
+    def _start_rise(self) -> None:
+        """A start was seen (whoever asked for it): observe the rise."""
+        temp = self.room_temp
+        if temp is None:
+            self._rise = None
+            return
+        self._rise = {
+            "t0": time.time(),
+            "start_temp": temp,
+            "outdoor": self.outdoor_temp,
+            "points": [],
+            "comfort_preset": False,
+        }
+
+    def _track_rise(self) -> None:
+        """Record one point of the current rise; analyse it when it ends."""
+        rise = self._rise
+        if rise is None:
+            return
+        now = time.time()
+        status = self.status
+        temp = self.room_temp
+        power = _float(self._state(self.power_id))
+        if (self._attr(self.climate_id, "preset_mode") or "").lower() == "comfort":
+            # The stove's own Comfort thermostat chooses the power: not comparable.
+            rise["comfort_preset"] = True
+        ended = (
+            status not in logic.BURNING_STATES
+            or now - rise["t0"] > RISE_MAX_S
+            or (
+                power is not None
+                and power < logic.HIGH_POWER
+                and any(p[2] >= logic.HIGH_POWER for p in rise["points"])
+                and status in logic.RUNNING_STATES
+            )
+        )
+        if not ended and temp is not None and power is not None:
+            rise["points"].append((now, temp, power))
+            return
+        if not ended:
+            return
+        self._rise = None
+        if rise["comfort_preset"]:
+            _LOGGER.debug("Rise ignored: stove in its own Comfort mode")
+            return
+        result = logic.analyze_rise(rise["points"], rise["t0"], rise["start_temp"])
+        if result is None:
+            _LOGGER.debug("Rise not usable (%s points)", len(rise["points"]))
+            return
+        rate, lag = result
+        self.rise_samples = (
+            self.rise_samples
+            + [
+                logic.RiseSample(
+                    timestamp=rise["t0"],
+                    rate=rate,
+                    lag_min=lag,
+                    outdoor=rise["outdoor"],
+                    start_temp=rise["start_temp"],
+                )
+            ]
+        )[-logic.MAX_SAMPLES :]
+        _LOGGER.info("Learned rise: %.2f °C/h, ignition lag %.0f min", rate, lag)
+        self._save()
+
+    def _update_preheat(self, now: float) -> None:
+        """Compute the anticipated start of the next comfort period."""
+        self.learned_rate, self.learned_lag = logic.estimate_rate(
+            self.rise_samples, self.outdoor_temp
+        )
+        self.preheat_start = None
+        self.preheat_minutes = None
+        nxt = self.next_change
+        temp = self.room_temp
+        applicable = (
+            self.mode == logic.MODE_SELECT_AUTO
+            and self.comfort_period is False
+            and nxt is not None
+            and self.setpoints.comfort > self.setpoints.eco
+        )
+        if applicable and temp is not None:
+            target = self.setpoints.comfort - logic.PREHEAT_TARGET_MARGIN
+            minutes = logic.preheat_duration_min(
+                temp, target, self.learned_rate, self.learned_lag, self.preheat_max_lead_h
+            )
+            self.preheat_minutes = minutes
+            self.preheat_start = nxt - timedelta(minutes=minutes)
+        if not (applicable and self.preheat_enabled):
+            self.preheating = False
+            self._preheat_until = 0.0
+            return
+        if self.preheating and now < self._preheat_until:
+            return  # latched until the comfort period starts
+        start = self.preheat_start
+        self.preheating = start is not None and start.timestamp() <= now < nxt.timestamp()
+        self._preheat_until = nxt.timestamp() if self.preheating else 0.0
 
     async def _on_remote_work_end(self, _now: Any) -> None:
         if self.mode == logic.MODE_SELECT_REMOTE_WORK:
@@ -395,8 +522,9 @@ class RikaRegulator:
                 # A schedule change gives control back to Home Assistant.
                 self._release_firenet_now(now)
 
+            self._update_preheat(now)
             self.setpoint, self.effective_mode = logic.active_setpoint(
-                self.mode, self.comfort_period, self.setpoints
+                self.mode, True if self.preheating else self.comfort_period, self.setpoints
             )
             self.rate = logic.temperature_rate(list(self._samples))
             temp = self.room_temp
@@ -548,6 +676,11 @@ class RikaRegulator:
         )
         await self.async_release_firenet()
 
+    async def async_set_preheat(self, enabled: bool) -> None:
+        """Enable/disable the anticipated start."""
+        self.preheat_enabled = enabled
+        await self.async_evaluate()
+
     async def async_set_mode(self, mode: str) -> None:
         """Change the heating mode."""
         if mode not in logic.MODE_SELECT_OPTIONS:
@@ -612,7 +745,14 @@ class RikaRegulator:
                 "schedule": self.schedule_id,
             },
             "schedule": self.schedule_text,
+            "learning": {
+                "rate": self.learned_rate,
+                "lag_min": self.learned_lag,
+                "current_rise_points": len(self._rise["points"]) if self._rise else None,
+            },
             "runtime": {
+                "preheating": self.preheating,
+                "preheat_start": self.preheat_start.isoformat() if self.preheat_start else None,
                 "comfort_period": self.comfort_period,
                 "next_change": self.next_change.isoformat() if self.next_change else None,
                 "setpoint": self.setpoint,

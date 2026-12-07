@@ -46,11 +46,16 @@ def set_stove(hass: HomeAssistant, *, hvac="off", preset="none", power=50,
     hass.states.async_set(ROOM, str(room), {"device_class": "temperature"})
 
 
-async def setup_entry(hass: HomeAssistant) -> MockConfigEntry:
+async def setup_entry(hass: HomeAssistant, mode: str = "comfort") -> MockConfigEntry:
+    """Set up the entry. Tests use the Comfort mode by default so that they
+    do not depend on the time of day (built-in schedule)."""
     entry = MockConfigEntry(domain=DOMAIN, data=DATA, unique_id=CLIMATE)
     entry.add_to_hass(hass)
     with patch("custom_components.rika_regulator.regulator.COMMAND_DELAY_S", 0):
         assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        entry.runtime_data.mode = mode
+        await entry.runtime_data.async_evaluate()
         await hass.async_block_till_done()
     return entry
 
@@ -202,7 +207,7 @@ async def test_builtin_schedule_drives_auto_mode(hass: HomeAssistant, freezer) -
 
     set_stove(hass)
     freezer.move_to(dt_util.as_utc(dt_util.parse_datetime("2026-12-07T07:00:00").replace(tzinfo=dt_util.get_default_time_zone())))
-    entry = await setup_entry(hass)
+    entry = await setup_entry(hass, mode="auto")
     reg = entry.runtime_data
     await reg.async_evaluate()
     await hass.async_block_till_done()
@@ -249,4 +254,82 @@ async def test_options_flow_schedule_validation(hass: HomeAssistant) -> None:
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options["schedule_sun"] == ""
     assert entry.options["schedule_mon"] == "06:00-08:30"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+def _local(text: str):
+    from homeassistant.util import dt as dt_util
+
+    return dt_util.as_utc(
+        dt_util.parse_datetime(text).replace(tzinfo=dt_util.get_default_time_zone())
+    )
+
+
+async def test_passive_learning_with_regulation_off(hass: HomeAssistant, freezer) -> None:
+    """A rise driven by someone else (YAML package, FireNet manual) is learned."""
+    freezer.move_to(_local("2026-12-08T05:30:00"))
+    set_stove(hass, status="stove_off", room=18.0)
+    entry = await setup_entry(hass)
+    reg = entry.runtime_data
+    assert not reg.pilot
+
+    hass.states.async_set(STATUS, "ignition_on")
+    await hass.async_block_till_done()
+    temp = 18.0
+    for minute in range(1, 91):
+        freezer.tick(60)
+        status = "ignition_on" if minute < 12 else "running"
+        if minute >= 15:
+            temp = round(18.1 + (minute - 15) * 1.2 / 60, 2)
+        power = 100 if minute < 80 else 60
+        hass.states.async_set(STATUS, status)
+        hass.states.async_set(ROOM, str(temp), {"device_class": "temperature"})
+        hass.states.async_set(POWER, str(power))
+        await hass.async_block_till_done()
+        reg._track_rise()
+    assert len(reg.rise_samples) == 1
+    sample = reg.rise_samples[0]
+    assert abs(sample.rate - 1.2) < 0.1
+    assert 13 <= sample.lag_min <= 17
+    await reg.async_evaluate()
+    await hass.async_block_till_done()
+    state = hass.states.get("sensor.rika_regulator_learned_heating_rate")
+    assert state.attributes["samples"] == 1
+    assert abs(float(state.state) - 1.2) < 0.1
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_anticipated_start(hass: HomeAssistant, freezer) -> None:
+    from homeassistant.util import dt as dt_util
+
+    # Monday 03:30, eco period, next comfort at 06:00, room 18 °C, default
+    # learning (1 °C/h, 20 min lag): 20.8 °C needs 188 min -> capped 3 h -> 03:00
+    freezer.move_to(_local("2026-12-07T03:30:00"))
+    set_stove(hass, room=18.0)
+    entry = await setup_entry(hass, mode="auto")
+    reg = entry.runtime_data
+    start = hass.states.get("sensor.rika_regulator_anticipated_start_time")
+    assert reg.preheat_start.astimezone(dt_util.get_default_time_zone()).strftime("%H:%M") == "03:00"
+    assert start.state not in ("unknown", "unavailable")
+    assert hass.states.get("sensor.rika_regulator_active_setpoint").state == "18.0"
+
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": "switch.rika_regulator_anticipated_start"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert reg.preheating
+    sp = hass.states.get("sensor.rika_regulator_active_setpoint")
+    assert sp.state == "21.0" and sp.attributes["preheat"] is True
+
+    # Latched even if the room warms up before 06:00
+    hass.states.async_set(ROOM, "20.9", {"device_class": "temperature"})
+    freezer.move_to(_local("2026-12-07T05:00:00"))
+    await reg.async_evaluate()
+    assert reg.preheating
+
+    # Comfort period: no more preheat, comfort from the schedule
+    freezer.move_to(_local("2026-12-07T06:01:00"))
+    await reg.async_evaluate()
+    assert not reg.preheating and reg.comfort_period
     assert await hass.config_entries.async_unload(entry.entry_id)

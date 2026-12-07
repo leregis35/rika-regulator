@@ -14,6 +14,7 @@ from homeassistant.components.sensor import (
 from homeassistant.const import PERCENTAGE, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.util import dt as dt_util
 
 from . import RikaConfigEntry
 from .const import REGULATION_STATES
@@ -34,11 +35,29 @@ class SensorSpec:
 
 def _setpoint_attributes(reg: RikaRegulator) -> dict[str, Any]:
     if reg.setpoint is None:
-        return {"mode": reg.effective_mode}
+        return {"mode": reg.effective_mode, "preheat": reg.preheating}
     return {
         "mode": reg.effective_mode,
+        "preheat": reg.preheating,
         "low_threshold": round(reg.setpoint - reg.settings.hysteresis, 2),
         "high_threshold": round(reg.setpoint + reg.settings.hysteresis, 2),
+    }
+
+
+def _learning_attributes(reg: RikaRegulator) -> dict[str, Any]:
+    return {
+        "samples": len(reg.rise_samples),
+        "ignition_delay_min": reg.learned_lag,
+        "last_rises": [
+            {
+                "date": dt_util.utc_from_timestamp(s.timestamp).isoformat(),
+                "rate": s.rate,
+                "outdoor": s.outdoor,
+                "start_temp": s.start_temp,
+                "lag_min": s.lag_min,
+            }
+            for s in reg.rise_samples[-5:]
+        ],
     }
 
 
@@ -70,6 +89,25 @@ SENSORS = (
         lambda r: r.rate,
         "°C/h",
         attributes=lambda r: {"outdoor_temperature": r.outdoor_temp},
+    ),
+    SensorSpec(
+        "learned_heating_rate",
+        "mdi:school",
+        lambda r: r.learned_rate,
+        "°C/h",
+        attributes=_learning_attributes,
+    ),
+    SensorSpec(
+        "anticipated_start",
+        "mdi:clock-start",
+        lambda r: r.preheat_start,
+        device_class=SensorDeviceClass.TIMESTAMP,
+        measurement=False,
+        attributes=lambda r: {
+            "enabled": r.preheat_enabled,
+            "preheating": r.preheating,
+            "duration_min": r.preheat_minutes,
+        },
     ),
     SensorSpec(
         "regulation_state",

@@ -90,6 +90,9 @@
       },
       "boost": {
         "name": "Boost"
+      },
+      "preheat": {
+        "name": "Démarrage anticipé"
       }
     },
     "select": {
@@ -152,6 +155,9 @@
       },
       "firenet_max_duration": {
         "name": "Durée max. priorité FireNet"
+      },
+      "preheat_max_lead": {
+        "name": "Avance max. du démarrage anticipé"
       }
     },
     "sensor": {
@@ -180,6 +186,12 @@
           "stove_other": "Autre état du poêle (voir attributs)",
           "unavailable": "Poêle indisponible"
         }
+      },
+      "learned_heating_rate": {
+        "name": "Vitesse de montée apprise"
+      },
+      "anticipated_start": {
+        "name": "Heure de démarrage anticipé"
       }
     }
   }

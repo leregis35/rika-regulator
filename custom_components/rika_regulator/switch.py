@@ -38,6 +38,12 @@ SWITCHES = (
         lambda r, v: r.async_set_firenet(v),
     ),
     SwitchSpec(
+        "preheat",
+        "mdi:clock-start",
+        lambda r: r.preheat_enabled,
+        lambda r, v: r.async_set_preheat(v),
+    ),
+    SwitchSpec(
         "boost",
         "mdi:rocket-launch",
         lambda r: r.boost,

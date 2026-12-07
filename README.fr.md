@@ -54,6 +54,23 @@ la consigne Confort s'applique pendant ces plages et la consigne Éco en dehors 
 Vous préférez l'éditeur graphique de l'entrée *Planning* de Home Assistant ? Choisissez-la
 comme **Planning externe** dans les options : elle remplace alors le planning intégré.
 
+## Démarrage anticipé (apprentissage)
+
+RIKA Regulator **apprend la vitesse de montée en température de votre pièce** : à chaque
+démarrage du poêle (par l'intégration, un package YAML ou FireNet en manuel), il mesure le
+délai d'allumage et la montée à forte puissance, avec la température extérieure. Les montées
+faites dans le mode Confort du poêle sont ignorées. **L'apprentissage fonctionne même
+interrupteur Régulation coupé.**
+
+Avec l'interrupteur **Démarrage anticipé** (coupé par défaut), en mode Auto, le poêle démarre
+*avant* la plage Confort pour que la pièce soit à la consigne (− 0,2 °C) à l'heure prévue :
+`démarrage = début de plage − (délai d'allumage + écart ÷ vitesse apprise)`, dans la limite de
+l'**avance max.** (3 h par défaut). Sans apprentissage : 1 °C/h et 20 min d'allumage ; à partir
+de 4 montées sur au moins 3 °C d'écart de température extérieure, la vitesse suit la météo.
+
+Les capteurs **Vitesse de montée apprise** et **Heure de démarrage anticipé** montrent ce que
+ferait l'intégration, même avant d'activer la fonction.
+
 ## Réglages de la courbe
 
 Toute la courbe de puissance se règle depuis la page de l'appareil, partie Configuration :

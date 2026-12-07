@@ -610,9 +610,16 @@ views:
               - entity: sensor.rika_regulator_regulation_state
                 name: État de la régulation
                 icon: mdi:information-outline
+              - entity: switch.rika_regulator_anticipated_start
+                name: Démarrage anticipé
+              - entity: sensor.rika_regulator_anticipated_start_time
+                name: Démarrage prévu
+                format: time
+              - entity: sensor.rika_regulator_learned_heating_rate
+                name: Vitesse de montée apprise
             card_mod:
               style: >-
-                ha-card {height:390px;border:1px solid
+                ha-card {height:520px;border:1px solid
                 #414141!important;border-radius:16px!important;background:linear-gradient(145deg,#111,#050505)!important;color:#fff!important;--primary-text-color:#fff;--secondary-text-color:#fff;}
 
                 .card-header
@@ -1605,6 +1612,8 @@ views:
                 name: Durée minimale de chauffe
               - entity: number.rika_regulator_minimum_off_time
                 name: Durée minimale d'arrêt
+              - entity: number.rika_regulator_anticipated_start_max_lead
+                name: Avance max. du démarrage anticipé
               - entity: number.rika_regulator_firenet_priority_max_duration
                 name: Durée max. priorité FireNet
             card_mod:

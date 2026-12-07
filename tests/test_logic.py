@@ -16,16 +16,22 @@ from logic import (  # noqa: E402
     CMD_HVAC,
     CMD_POWER,
     CMD_PRESET,
+    DEFAULT_LAG_MIN,
+    DEFAULT_RATE,
     DEFAULT_SCHEDULE,
     Inputs,
     Memory,
+    RiseSample,
     Setpoints,
     Settings,
     active_setpoint,
+    analyze_rise,
     compute_power,
     decide,
+    estimate_rate,
     parse_day,
     parse_schedule,
+    preheat_duration_min,
     real_mode,
     schedule_state,
     temperature_rate,
@@ -344,3 +350,58 @@ def test_schedule_until_midnight_and_empty_week():
     assert schedule_state(week, 0, 1300) == (True, 140 + 360)  # Monday 21:40 -> Tue 06:00
     empty = parse_schedule({d: "" for d in DEFAULT_SCHEDULE})
     assert schedule_state(empty, 2, 600) == (False, -1)
+
+
+# --- learning & preheat --------------------------------------------------------------------
+
+
+
+def _rise(lag_min=15, rate=1.2, minutes=90, power_drop_at=None, start=18.0):
+    """Points every minute: flat during lag, then +rate °C/h at 100 %."""
+    pts = []
+    for m in range(minutes + 1):
+        temp = start if m < lag_min else start + 0.1 + (m - lag_min) * rate / 60
+        power = 100 if power_drop_at is None or m < power_drop_at else 60
+        pts.append((m * 60.0, round(temp, 2), power))
+    return pts
+
+
+def test_analyze_rise():
+    rate, lag = analyze_rise(_rise(), 0.0, 18.0)
+    assert abs(rate - 1.2) < 0.05
+    assert lag == 15
+
+
+def test_analyze_rise_stops_at_modulation():
+    rate, _ = analyze_rise(_rise(power_drop_at=60), 0.0, 18.0)
+    assert abs(rate - 1.2) < 0.05
+
+
+def test_analyze_rise_rejects_short_or_flat():
+    assert analyze_rise(_rise(minutes=25), 0.0, 18.0) is None
+    flat = [(m * 60.0, 18.0, 100) for m in range(90)]
+    assert analyze_rise(flat, 0.0, 18.0) is None
+    low_power = [(ts, t, 50) for ts, t, _ in _rise()]
+    assert analyze_rise(low_power, 0.0, 18.0) is None
+
+
+def test_estimate_rate_defaults_and_median():
+    assert estimate_rate([], 5.0) == (DEFAULT_RATE, DEFAULT_LAG_MIN)
+    s = [RiseSample(0, r, 15, None, 18) for r in (1.0, 1.2, 1.4)]
+    assert estimate_rate(s, 5.0) == (1.2, 15)
+
+
+def test_estimate_rate_follows_outdoor_temperature():
+    # colder outside -> slower rise
+    s = [RiseSample(0, 0.6 + 0.1 * ext, 20, ext, 18) for ext in (0, 3, 6, 9)]
+    cold, _ = estimate_rate(s, 0.0)
+    mild, _ = estimate_rate(s, 9.0)
+    assert cold < mild
+    assert abs(cold - 0.6) < 0.05 and abs(mild - 1.5) < 0.05
+
+
+def test_preheat_duration():
+    # 18 -> 20.8 at 1.2 °C/h + 20 min lag = 20 + 140 = 160 min
+    assert preheat_duration_min(18.0, 20.8, 1.2, 20, 3) == 160
+    assert preheat_duration_min(18.0, 20.8, 0.5, 20, 3) == 180  # capped
+    assert preheat_duration_min(21.0, 20.8, 1.2, 20, 3) == 0

@@ -88,12 +88,34 @@ Prefer the graphical editor of the Home Assistant *Schedule* helper? Select it a
 **External schedule** in the options: it then replaces the built-in schedule
 (on = Comfort, off = Eco).
 
+## Anticipated start (learning)
+
+RIKA Regulator **learns how fast your room heats up**: each time the stove
+starts (whoever starts it: the integration, a YAML automation, the FireNet app in
+manual mode), it measures the ignition delay and the temperature rise at high
+power, together with the outdoor temperature. Rises made in the stove's own
+Comfort mode are ignored. Learning works even when the **Regulation** switch is off.
+
+With the **Anticipated start** switch on (off by default), in Auto mode the stove
+starts *before* the next comfort period so that the room is at the comfort setpoint
+(− 0.2 °C) when the period begins:
+
+`start = comfort start − (ignition delay + gap ÷ learned rate)`, capped by
+**Anticipated start max lead** (default 3 h). Until rises are learned, the default
+is 1 °C/h and 20 minutes of ignition; with 4 rises or more over at least 3 °C of
+outdoor temperature, the rate follows the outdoor temperature.
+
+The **Learned heating rate** sensor (attributes: number of rises, ignition delay,
+last rises) and **Anticipated start time** show what the integration would do,
+even before you enable it.
+
 ## Entities
 
 | Entity | Role |
 |---|---|
 | `switch` Regulation | Enables the regulation (off = stove back to its own Comfort thermostat) |
 | `switch` FireNet priority | On while a FireNet/stove change is respected; turn off to give control back to HA |
+| `switch` Anticipated start | Starts before the comfort period using the learned heating rate (off by default) |
 | `switch` Boost | 100 % for the boost duration (starts the stove if below the high threshold) |
 | `select` Mode | Auto (schedule) · Comfort · Eco · Remote work · Away |
 | `binary_sensor` Comfort period | On during a comfort period (attribute `next_change`) |
@@ -110,6 +132,8 @@ Prefer the graphical editor of the Home Assistant *Schedule* helper? Select it a
 | `sensor` Calculated power | Power the regulation wants |
 | `sensor` Predicted temperature | Temperature expected after the anticipation delay |
 | `sensor` Temperature rate | °C/h over the last 10 minutes |
+| `sensor` Learned heating rate | °C/h expected now, with the learned rises as attributes |
+| `sensor` Anticipated start time | When the stove would start for the next comfort period |
 | `sensor` Regulation state | disabled, FireNet priority, ignition, heating, cleaning, shutdown, waiting… |
 
 ## How it works
