@@ -32,10 +32,10 @@ class NumberSpec:
 
 
 NUMBERS = (
-    NumberSpec("setpoint_comfort", "mdi:home", 12, 28, 0.5, UnitOfTemperature.CELSIUS, False, True),
-    NumberSpec("setpoint_eco", "mdi:weather-night", 10, 25, 0.5, UnitOfTemperature.CELSIUS, False, True),
-    NumberSpec("setpoint_remote_work", "mdi:laptop", 12, 28, 0.5, UnitOfTemperature.CELSIUS, False, True),
-    NumberSpec("setpoint_away", "mdi:bag-suitcase", 5, 20, 0.5, UnitOfTemperature.CELSIUS, False, True),
+    NumberSpec("setpoint_comfort", "mdi:home", 12, 28, 0.1, UnitOfTemperature.CELSIUS, False, True),
+    NumberSpec("setpoint_eco", "mdi:weather-night", 10, 25, 0.1, UnitOfTemperature.CELSIUS, False, True),
+    NumberSpec("setpoint_remote_work", "mdi:laptop", 12, 28, 0.1, UnitOfTemperature.CELSIUS, False, True),
+    NumberSpec("setpoint_away", "mdi:bag-suitcase", 5, 20, 0.1, UnitOfTemperature.CELSIUS, False, True),
     NumberSpec("power_max", "mdi:fire", 45, 100, 5, PERCENTAGE),
     NumberSpec("power_min", "mdi:fire-off", 30, 80, 5, PERCENTAGE),
     NumberSpec("anticipation", "mdi:clock-fast", 0, 60, 5, UnitOfTime.MINUTES),

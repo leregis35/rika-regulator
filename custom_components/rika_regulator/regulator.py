@@ -762,10 +762,11 @@ class RikaRegulator:
     async def async_set_number(self, key: str, value: float) -> None:
         """Change a setpoint or a setting."""
         container, name = NUMBER_FIELDS[key]
+        value = round(float(value), 2)  # avoid 21.200000000000003 from 0.1 steps
         if container == "self":
-            setattr(self, name, float(value))
+            setattr(self, name, value)
         else:
-            setattr(self, container, replace(getattr(self, container), **{name: float(value)}))
+            setattr(self, container, replace(getattr(self, container), **{name: value}))
         if key in RELEASE_ON_CHANGE:
             await self.async_release_firenet()
         else:

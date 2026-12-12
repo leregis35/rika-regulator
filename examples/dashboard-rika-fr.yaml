@@ -797,7 +797,7 @@ views:
                             target:
                               entity_id: number.rika_regulator_comfort_setpoint
                             data:
-                              value: "[[[ const s = states['number.rika_regulator_comfort_setpoint']; const v = Number(s.state) - Number(s.attributes.step || 0.5); return Math.max(v, Number(s.attributes.min ?? v)); ]]]"
+                              value: "[[[ const s = states['number.rika_regulator_comfort_setpoint']; const v = Number(s.state) - Number(s.attributes.step || 0.5); return Math.round(Math.max(v, Number(s.attributes.min ?? v)) * 10) / 10; ]]]"
                           styles:
                             card:
                               - height: 42px
@@ -822,7 +822,7 @@ views:
                             target:
                               entity_id: number.rika_regulator_comfort_setpoint
                             data:
-                              value: "[[[ const s = states['number.rika_regulator_comfort_setpoint']; const v = Number(s.state) + Number(s.attributes.step || 0.5); return Math.min(v, Number(s.attributes.max ?? v)); ]]]"
+                              value: "[[[ const s = states['number.rika_regulator_comfort_setpoint']; const v = Number(s.state) + Number(s.attributes.step || 0.5); return Math.round(Math.min(v, Number(s.attributes.max ?? v)) * 10) / 10; ]]]"
                           styles:
                             card:
                               - height: 42px
@@ -913,7 +913,7 @@ views:
                             target:
                               entity_id: number.rika_regulator_remote_work_setpoint
                             data:
-                              value: "[[[ const s = states['number.rika_regulator_remote_work_setpoint']; const v = Number(s.state) - Number(s.attributes.step || 0.5); return Math.max(v, Number(s.attributes.min ?? v)); ]]]"
+                              value: "[[[ const s = states['number.rika_regulator_remote_work_setpoint']; const v = Number(s.state) - Number(s.attributes.step || 0.5); return Math.round(Math.max(v, Number(s.attributes.min ?? v)) * 10) / 10; ]]]"
                           styles:
                             card:
                               - height: 42px
@@ -938,7 +938,7 @@ views:
                             target:
                               entity_id: number.rika_regulator_remote_work_setpoint
                             data:
-                              value: "[[[ const s = states['number.rika_regulator_remote_work_setpoint']; const v = Number(s.state) + Number(s.attributes.step || 0.5); return Math.min(v, Number(s.attributes.max ?? v)); ]]]"
+                              value: "[[[ const s = states['number.rika_regulator_remote_work_setpoint']; const v = Number(s.state) + Number(s.attributes.step || 0.5); return Math.round(Math.min(v, Number(s.attributes.max ?? v)) * 10) / 10; ]]]"
                           styles:
                             card:
                               - height: 42px
@@ -1029,7 +1029,7 @@ views:
                             target:
                               entity_id: number.rika_regulator_eco_setpoint
                             data:
-                              value: "[[[ const s = states['number.rika_regulator_eco_setpoint']; const v = Number(s.state) - Number(s.attributes.step || 0.5); return Math.max(v, Number(s.attributes.min ?? v)); ]]]"
+                              value: "[[[ const s = states['number.rika_regulator_eco_setpoint']; const v = Number(s.state) - Number(s.attributes.step || 0.5); return Math.round(Math.max(v, Number(s.attributes.min ?? v)) * 10) / 10; ]]]"
                           styles:
                             card:
                               - height: 42px
@@ -1054,7 +1054,7 @@ views:
                             target:
                               entity_id: number.rika_regulator_eco_setpoint
                             data:
-                              value: "[[[ const s = states['number.rika_regulator_eco_setpoint']; const v = Number(s.state) + Number(s.attributes.step || 0.5); return Math.min(v, Number(s.attributes.max ?? v)); ]]]"
+                              value: "[[[ const s = states['number.rika_regulator_eco_setpoint']; const v = Number(s.state) + Number(s.attributes.step || 0.5); return Math.round(Math.min(v, Number(s.attributes.max ?? v)) * 10) / 10; ]]]"
                           styles:
                             card:
                               - height: 42px
@@ -1145,7 +1145,7 @@ views:
                             target:
                               entity_id: number.rika_regulator_away_setpoint
                             data:
-                              value: "[[[ const s = states['number.rika_regulator_away_setpoint']; const v = Number(s.state) - Number(s.attributes.step || 0.5); return Math.max(v, Number(s.attributes.min ?? v)); ]]]"
+                              value: "[[[ const s = states['number.rika_regulator_away_setpoint']; const v = Number(s.state) - Number(s.attributes.step || 0.5); return Math.round(Math.max(v, Number(s.attributes.min ?? v)) * 10) / 10; ]]]"
                           styles:
                             card:
                               - height: 42px
@@ -1170,7 +1170,7 @@ views:
                             target:
                               entity_id: number.rika_regulator_away_setpoint
                             data:
-                              value: "[[[ const s = states['number.rika_regulator_away_setpoint']; const v = Number(s.state) + Number(s.attributes.step || 0.5); return Math.min(v, Number(s.attributes.max ?? v)); ]]]"
+                              value: "[[[ const s = states['number.rika_regulator_away_setpoint']; const v = Number(s.state) + Number(s.attributes.step || 0.5); return Math.round(Math.min(v, Number(s.attributes.max ?? v)) * 10) / 10; ]]]"
                           styles:
                             card:
                               - height: 42px

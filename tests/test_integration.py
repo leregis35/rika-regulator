@@ -367,3 +367,17 @@ async def test_anticipated_start(hass: HomeAssistant, freezer) -> None:
     await reg.async_evaluate()
     assert not reg.preheating and reg.comfort_period
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_setpoint_step_is_0_1(hass: HomeAssistant) -> None:
+    set_stove(hass)
+    entry = await setup_entry(hass)
+    state = hass.states.get("number.rika_regulator_comfort_setpoint")
+    assert state.attributes["step"] == 0.1
+    await hass.services.async_call(
+        "number", "set_value",
+        {"entity_id": "number.rika_regulator_comfort_setpoint", "value": 21.200000000000003},
+        blocking=True,
+    )
+    assert hass.states.get("number.rika_regulator_comfort_setpoint").state == "21.2"
+    assert await hass.config_entries.async_unload(entry.entry_id)
