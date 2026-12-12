@@ -617,9 +617,13 @@ views:
                 format: time
               - entity: sensor.rika_regulator_learned_heating_rate
                 name: Vitesse de montée apprise
+              - entity: switch.rika_regulator_learned_early_stop
+                name: Arrêt anticipé
+              - entity: sensor.rika_regulator_learned_rise_after_stop
+                name: Hausse après arrêt apprise
             card_mod:
               style: >-
-                ha-card {height:520px;border:1px solid
+                ha-card {height:600px;border:1px solid
                 #414141!important;border-radius:16px!important;background:linear-gradient(145deg,#111,#050505)!important;color:#fff!important;--primary-text-color:#fff;--secondary-text-color:#fff;}
 
                 .card-header

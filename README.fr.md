@@ -58,15 +58,26 @@ comme **Planning externe** dans les options : elle remplace alors le planning in
 
 RIKA Regulator **apprend la vitesse de montée en température de votre pièce** : à chaque
 démarrage du poêle (par l'intégration, un package YAML ou FireNet en manuel), il mesure le
-délai d'allumage et la montée à forte puissance, avec la température extérieure. Les montées
-faites dans le mode Confort du poêle sont ignorées. **L'apprentissage fonctionne même
+délai d'allumage (jusqu'au premier +0,2 °C) et la vitesse moyenne jusqu'à la consigne − 0,2 °C,
+avec la température extérieure. Les montées de moins de 0,8 °C et celles faites dans le mode
+Confort du poêle sont ignorées. **L'apprentissage fonctionne même
 interrupteur Régulation coupé.**
 
 Avec l'interrupteur **Démarrage anticipé** (coupé par défaut), en mode Auto, le poêle démarre
 *avant* la plage Confort pour que la pièce soit à la consigne (− 0,2 °C) à l'heure prévue :
 `démarrage = début de plage − (délai d'allumage + écart ÷ vitesse apprise)`, dans la limite de
-l'**avance max.** (3 h par défaut). Sans apprentissage : 1 °C/h et 20 min d'allumage ; à partir
-de 4 montées sur au moins 3 °C d'écart de température extérieure, la vitesse suit la météo.
+l'**avance max.** (3 h par défaut). L'objectif est le début de la prochaine plage Confort du
+planning (intégré ou externe) : chaque jour suit son propre planning. Sans apprentissage :
+1 °C/h et 30 min d'allumage ; à partir de 4 montées sur au moins 3 °C d'écart de température
+extérieure, la vitesse suit la météo (seulement si elle est plus lente par temps froid).
+
+## Arrêt anticipé appris
+
+Après un arrêt, la chaleur accumulée dans le poêle continue de chauffer la pièce, surtout par
+temps doux (mesuré : +0,0 °C par 2 °C dehors, jusqu'à +1,1 °C par 11 °C). RIKA Regulator apprend
+cette hausse à chaque arrêt et, avec **Arrêt anticipé** (activé par défaut), arrête le poêle
+plus tôt d'autant, en restant au moins 0,1 °C au-dessus de la consigne. Le capteur **Hausse après
+arrêt apprise** indique la valeur et le décalage appliqué.
 
 Les capteurs **Vitesse de montée apprise** et **Heure de démarrage anticipé** montrent ce que
 ferait l'intégration, même avant d'activer la fonction.

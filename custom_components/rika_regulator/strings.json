@@ -93,6 +93,9 @@
       },
       "preheat": {
         "name": "Anticipated start"
+      },
+      "learned_stop": {
+        "name": "Learned early stop"
       }
     },
     "select": {
@@ -192,6 +195,9 @@
       },
       "anticipated_start": {
         "name": "Anticipated start time"
+      },
+      "post_stop_rise": {
+        "name": "Learned rise after stop"
       }
     }
   }

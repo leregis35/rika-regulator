@@ -266,36 +266,70 @@ def _local(text: str):
 
 
 async def test_passive_learning_with_regulation_off(hass: HomeAssistant, freezer) -> None:
-    """A rise driven by someone else (YAML package, FireNet manual) is learned."""
+    """A rise and a stop driven by someone else (YAML package) are learned."""
     freezer.move_to(_local("2026-12-08T05:30:00"))
     set_stove(hass, status="stove_off", room=18.0)
-    entry = await setup_entry(hass)
+    entry = await setup_entry(hass)  # comfort mode: setpoint 21, target 20.8
     reg = entry.runtime_data
     assert not reg.pilot
 
     hass.states.async_set(STATUS, "ignition_on")
     await hass.async_block_till_done()
     temp = 18.0
-    for minute in range(1, 91):
+    for minute in range(1, 200):
         freezer.tick(60)
         status = "ignition_on" if minute < 12 else "running"
-        if minute >= 15:
-            temp = round(18.1 + (minute - 15) * 1.2 / 60, 2)
-        power = 100 if minute < 80 else 60
+        if minute >= 30:
+            temp = round(18.1 + (minute - 30) * 1.2 / 60, 2)
         hass.states.async_set(STATUS, status)
-        hass.states.async_set(ROOM, str(temp), {"device_class": "temperature"})
-        hass.states.async_set(POWER, str(power))
+        hass.states.async_set(ROOM, str(min(temp, 21.5)), {"device_class": "temperature"})
+        hass.states.async_set(POWER, "100" if minute < 90 else "60")
         await hass.async_block_till_done()
         reg._track_rise()
     assert len(reg.rise_samples) == 1
     sample = reg.rise_samples[0]
     assert abs(sample.rate - 1.2) < 0.1
-    assert 13 <= sample.lag_min <= 17
+    assert 33 <= sample.lag_min <= 37  # +0.2 °C reached ~5 min after the first gain
+    assert sample.method == 2
+
+    # Stop at 21.5, the room keeps rising to 21.9 then cools down
+    hass.states.async_set(ROOM, "21.5", {"device_class": "temperature"})
+    hass.states.async_set(STATUS, "burn_off")
+    await hass.async_block_till_done()
+    for value in ([21.6, 21.7, 21.8, 21.9, 21.9, 21.8, 21.7, 21.6, 21.5] + [21.5] * 30):
+        freezer.tick(180)
+        hass.states.async_set(ROOM, str(value), {"device_class": "temperature"})
+        hass.states.async_set(STATUS, "stove_off")
+        await hass.async_block_till_done()
+        reg._track_stop()
+    assert len(reg.stop_samples) == 1
+    assert reg.stop_samples[0].rise == 0.4
+
     await reg.async_evaluate()
     await hass.async_block_till_done()
     state = hass.states.get("sensor.rika_regulator_learned_heating_rate")
     assert state.attributes["samples"] == 1
     assert abs(float(state.state) - 1.2) < 0.1
+    stop = hass.states.get("sensor.rika_regulator_learned_rise_after_stop")
+    assert float(stop.state) == 0.4 and stop.attributes["applied_offset"] == 0.4
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_old_rise_samples_are_dropped(hass: HomeAssistant, hass_storage) -> None:
+    hass_storage["rika_regulator.test_entry"] = {
+        "version": 1,
+        "key": "rika_regulator.test_entry",
+        "data": {"rise_samples": [
+            {"timestamp": 1, "rate": 0.9, "lag_min": 30, "outdoor": 5, "start_temp": 18},
+            {"timestamp": 2, "rate": 1.3, "lag_min": 30, "outdoor": 5, "start_temp": 18, "method": 2},
+        ]},
+    }
+    set_stove(hass)
+    entry = MockConfigEntry(domain=DOMAIN, data=DATA, unique_id=CLIMATE, entry_id="test_entry")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert [s.rate for s in entry.runtime_data.rise_samples] == [1.3]
     assert await hass.config_entries.async_unload(entry.entry_id)
 
 

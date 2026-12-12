@@ -87,6 +87,7 @@ class Inputs:
     preset: str | None
     power: float | None
     boost: bool = False
+    stop_offset: float = 0.0  # stop this much before the high threshold (learned)
 
 
 @dataclass(frozen=True)
@@ -231,10 +232,11 @@ def decide(inputs: Inputs, memory: Memory, settings: Settings) -> Decision:
     expected = memory.expected_mode
     status = inputs.status
 
-    # 1. Stop at the high threshold (after the minimum run time).
+    # 1. Stop at the high threshold (after the minimum run time), earlier by
+    #    the learned overshoot after a stop.
     if (
         expected not in OFF_MODES
-        and t >= high
+        and t >= high - inputs.stop_offset
         and (
             now - memory.last_start >= settings.min_run_min * 60
             or t >= high + LARGE_OVERSHOOT
@@ -476,10 +478,11 @@ def schedule_state(
 # --- Learning of the heating rate & anticipated start ------------------------------------
 
 DEFAULT_RATE = 1.0  # °C/h, used until enough rises are learned
-DEFAULT_LAG_MIN = 20.0  # ignition + warm-up before the room starts rising
-HIGH_POWER = 80  # a "rise" is measured while the stove runs at >= this power
-MIN_RISE_SPAN_S = 1200  # at least 20 min of rise at high power
-MIN_RISE_DELTA = 0.3  # °C
+DEFAULT_LAG_MIN = 30.0  # ignition + warm-up before the room starts rising
+LEARNING_METHOD = 2  # version of the rise measurement (older samples are dropped)
+MIN_RISE_SPAN_S = 900  # at least 15 min between the first gain and the target
+MIN_RISE_GAP = 0.8  # °C between the start temperature and the target
+LAG_DELTA = 0.2  # first real gain (the sensor jitters by 0.1 °C)
 MAX_SAMPLES = 40
 RATE_BOUNDS = (0.3, 4.0)
 PREHEAT_TARGET_MARGIN = 0.2  # aim at comfort setpoint - margin at the comfort start
@@ -491,37 +494,39 @@ class RiseSample:
 
     timestamp: float
     rate: float  # °C/h at high power
-    lag_min: float  # minutes from ignition to the first +0.1 °C
+    lag_min: float  # minutes from ignition to the first +0.2 °C
     outdoor: float | None
     start_temp: float
+    method: int = 1
 
 
 def analyze_rise(
-    points: list[tuple[float, float, float]], t_ignition: float, start_temp: float
+    points: list[tuple[float, float]], t_ignition: float, start_temp: float, target: float
 ) -> tuple[float, float] | None:
-    """Analyse a rise from ``(timestamp, room temperature, power)`` points.
+    """Analyse a rise from ``(timestamp, room temperature)`` points.
+
+    * lag: time from the ignition to the first +0.2 °C (real gain, not jitter);
+    * rate: average rise between that first gain and the moment the room
+      reaches ``target`` (whatever the power: the modulation is part of a
+      real rise, which is what the anticipated start has to predict).
 
     Returns ``(rate °C/h, lag minutes)`` or ``None`` when the rise is not
-    usable (too short, too small, no high-power phase)."""
-    lag_ts = next((ts for ts, temp, _ in points if temp >= start_temp + 0.1), None)
-    if lag_ts is None:
+    usable (target not reached, too small or too short)."""
+    if target - start_temp < MIN_RISE_GAP - 1e-6:
         return None
-    phase: list[tuple[float, float]] = []
-    for ts, temp, power in points:
-        if ts < lag_ts:
-            continue
-        if power >= HIGH_POWER:
-            phase.append((ts, temp))
-        elif phase:
-            break
-    if len(phase) < 5 or phase[-1][0] - phase[0][0] < MIN_RISE_SPAN_S:
+    eps = 1e-6  # sensor values have one decimal: avoid float rounding issues
+    lag = next(((ts, temp) for ts, temp in points if temp >= start_temp + LAG_DELTA - eps), None)
+    if lag is None:
         return None
-    if phase[-1][1] - phase[0][1] < MIN_RISE_DELTA:
+    reach = next(
+        ((ts, temp) for ts, temp in points if ts >= lag[0] and temp >= target - eps), None
+    )
+    if reach is None or reach[0] - lag[0] < MIN_RISE_SPAN_S:
         return None
-    rate = temperature_rate(phase, window_s=float("inf"), min_span_s=MIN_RISE_SPAN_S)
+    rate = round((reach[1] - lag[1]) / ((reach[0] - lag[0]) / 3600), 2)
     if not RATE_BOUNDS[0] <= rate <= RATE_BOUNDS[1]:
         return None
-    return rate, round((lag_ts - t_ignition) / 60, 1)
+    return rate, round((lag[0] - t_ignition) / 60, 1)
 
 
 def _median(values: list[float]) -> float:
@@ -530,28 +535,75 @@ def _median(values: list[float]) -> float:
     return ordered[mid] if len(ordered) % 2 else (ordered[mid - 1] + ordered[mid]) / 2
 
 
+def outdoor_fit(
+    pairs: list[tuple[float, float]], outdoor: float | None, sign: int
+) -> float | None:
+    """Value expected at ``outdoor`` from ``(outdoor, value)`` pairs with a
+    linear fit, only when the data allows it (>= 4 pairs over >= 3 °C) and
+    the slope has the physical ``sign`` (+1: grows when it is warmer)."""
+    if outdoor is None or len(pairs) < 4:
+        return None
+    xs = [x for x, _ in pairs]
+    if max(xs) - min(xs) < 3:
+        return None
+    n = len(pairs)
+    mx = sum(xs) / n
+    my = sum(y for _, y in pairs) / n
+    den = sum((x - mx) ** 2 for x in xs)
+    slope = sum((x - mx) * (y - my) for x, y in pairs) / den
+    if slope * sign < 0:
+        return None  # unphysical trend: use the median instead
+    ys = [y for _, y in pairs]
+    return clamp(my + slope * (outdoor - mx), min(ys) * 0.7, max(ys) * 1.3)
+
+
 def estimate_rate(samples: list[RiseSample], outdoor: float | None) -> tuple[float, float]:
     """(heating rate °C/h, ignition lag minutes) expected now.
 
-    With at least 4 samples spread over 3 °C of outdoor temperature, the rate
-    follows a linear fit on the outdoor temperature; otherwise the median."""
+    The rate is the median of the learned rises, or a linear fit on the
+    outdoor temperature when it is reliable (colder outside = slower)."""
     if not samples:
         return DEFAULT_RATE, DEFAULT_LAG_MIN
-    rates = [s.rate for s in samples]
     lag = round(_median([s.lag_min for s in samples]), 1)
-    rate = _median(rates)
-    with_ext = [s for s in samples if s.outdoor is not None]
-    if outdoor is not None and len(with_ext) >= 4:
-        xs = [s.outdoor for s in with_ext]
-        if max(xs) - min(xs) >= 3:
-            n = len(with_ext)
-            mx = sum(xs) / n
-            my = sum(s.rate for s in with_ext) / n
-            den = sum((x - mx) ** 2 for x in xs)
-            slope = sum((s.outdoor - mx) * (s.rate - my) for s in with_ext) / den
-            fitted = my + slope * (outdoor - mx)
-            rate = clamp(fitted, min(rates) * 0.7, max(rates) * 1.3)
+    fitted = outdoor_fit(
+        [(s.outdoor, s.rate) for s in samples if s.outdoor is not None], outdoor, +1
+    )
+    rate = fitted if fitted is not None else _median([s.rate for s in samples])
     return round(clamp(rate, *RATE_BOUNDS), 2), lag
+
+
+# --- Learned overshoot after a stop -------------------------------------------------------
+
+STOP_OBSERVE_S = 2 * 3600  # follow the room at most 2 h after a stop
+STOP_PEAK_DROP = 0.3  # the peak is passed once the room is this much lower
+MAX_STOP_RISE = 1.5
+
+
+@dataclass(frozen=True)
+class StopSample:
+    """Rise of the room temperature after a stop."""
+
+    timestamp: float
+    rise: float
+    outdoor: float | None
+
+
+def estimate_stop_rise(samples: list[StopSample], outdoor: float | None) -> float:
+    """Expected rise after a stop (°C): median, or a fit on the outdoor
+    temperature (warmer outside = less losses = bigger rise)."""
+    if not samples:
+        return 0.0
+    fitted = outdoor_fit(
+        [(s.outdoor, s.rise) for s in samples if s.outdoor is not None], outdoor, +1
+    )
+    value = fitted if fitted is not None else _median([s.rise for s in samples])
+    return round(clamp(value, 0.0, MAX_STOP_RISE), 2)
+
+
+def stop_offset(learned_rise: float, hysteresis: float) -> float:
+    """How much earlier to stop: the learned rise, keeping the stop at least
+    0.1 °C above the setpoint."""
+    return round(clamp(learned_rise, 0.0, max(hysteresis - 0.1, 0.0)), 2)
 
 
 def preheat_duration_min(

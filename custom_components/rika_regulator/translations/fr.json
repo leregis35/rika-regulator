@@ -93,6 +93,9 @@
       },
       "preheat": {
         "name": "Démarrage anticipé"
+      },
+      "learned_stop": {
+        "name": "Arrêt anticipé"
       }
     },
     "select": {
@@ -192,6 +195,9 @@
       },
       "anticipated_start": {
         "name": "Heure de démarrage anticipé"
+      },
+      "post_stop_rise": {
+        "name": "Hausse après arrêt apprise"
       }
     }
   }

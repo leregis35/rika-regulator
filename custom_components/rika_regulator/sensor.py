@@ -61,6 +61,22 @@ def _learning_attributes(reg: RikaRegulator) -> dict[str, Any]:
     }
 
 
+def _stop_attributes(reg: RikaRegulator) -> dict[str, Any]:
+    return {
+        "samples": len(reg.stop_samples),
+        "applied_offset": reg.applied_stop_offset,
+        "enabled": reg.learned_stop_enabled,
+        "last_stops": [
+            {
+                "date": dt_util.utc_from_timestamp(s.timestamp).isoformat(),
+                "rise": s.rise,
+                "outdoor": s.outdoor,
+            }
+            for s in reg.stop_samples[-5:]
+        ],
+    }
+
+
 SENSORS = (
     SensorSpec(
         "active_setpoint",
@@ -96,6 +112,13 @@ SENSORS = (
         lambda r: r.learned_rate,
         "°C/h",
         attributes=_learning_attributes,
+    ),
+    SensorSpec(
+        "post_stop_rise",
+        "mdi:thermometer-plus",
+        lambda r: r.learned_stop_rise,
+        UnitOfTemperature.CELSIUS,
+        attributes=_stop_attributes,
     ),
     SensorSpec(
         "anticipated_start",

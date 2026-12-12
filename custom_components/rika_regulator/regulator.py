@@ -153,6 +153,8 @@ class RikaRegulator:
         self.preheat_enabled = False
         self.preheat_max_lead_h = DEFAULT_PREHEAT_MAX_LEAD_H
         self.rise_samples: list[logic.RiseSample] = []
+        self.stop_samples: list[logic.StopSample] = []
+        self.learned_stop_enabled = True
 
         # Runtime values (exposed by sensors)
         self.setpoint: float | None = None
@@ -170,6 +172,9 @@ class RikaRegulator:
         self.preheating = False
         self._preheat_until = 0.0
         self._rise: dict[str, Any] | None = None
+        self._stop: dict[str, Any] | None = None
+        self.learned_stop_rise = 0.0
+        self.applied_stop_offset = 0.0
 
         self._samples: deque[tuple[float, float]] = deque(maxlen=240)
         self._store: Store = Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}")
@@ -198,11 +203,18 @@ class RikaRegulator:
         self.preheat_max_lead_h = float(
             data.get("preheat_max_lead_h", DEFAULT_PREHEAT_MAX_LEAD_H)
         )
+        # Rises measured with an older method are dropped (v0.3.0 underestimated).
         self.rise_samples = [
             _restore(logic.RiseSample, item)
             for item in data.get("rise_samples", [])
-            if isinstance(item, dict) and "rate" in item
+            if isinstance(item, dict) and item.get("method") == logic.LEARNING_METHOD
         ][-logic.MAX_SAMPLES :]
+        self.stop_samples = [
+            _restore(logic.StopSample, item)
+            for item in data.get("stop_samples", [])
+            if isinstance(item, dict) and "rise" in item
+        ][-logic.MAX_SAMPLES :]
+        self.learned_stop_enabled = bool(data.get("learned_stop_enabled", True))
 
     @callback
     def async_start(self) -> None:
@@ -262,6 +274,8 @@ class RikaRegulator:
             "preheat_enabled": self.preheat_enabled,
             "preheat_max_lead_h": self.preheat_max_lead_h,
             "rise_samples": [asdict(sample) for sample in self.rise_samples],
+            "stop_samples": [asdict(sample) for sample in self.stop_samples],
+            "learned_stop_enabled": self.learned_stop_enabled,
         }
 
     @callback
@@ -355,11 +369,14 @@ class RikaRegulator:
                 self.memory = replace(self.memory, running_since=time.time())
             if new_s in logic.IGNITION_STATES and old_s not in logic.BURNING_STATES:
                 self._start_rise()
+            if new_s in logic.SHUTDOWN_STATES and old_s in logic.BURNING_STATES:
+                self._start_stop()
         self.hass.async_create_task(self.async_evaluate())
 
     async def _on_tick(self, _now: Any) -> None:
         self._add_sample()
         self._track_rise()
+        self._track_stop()
         await self.async_evaluate()
 
     # ------------------------------------------------------------ learning
@@ -379,37 +396,31 @@ class RikaRegulator:
         }
 
     def _track_rise(self) -> None:
-        """Record one point of the current rise; analyse it when it ends."""
+        """Record one point of the current rise; analyse it once the room
+        reaches the setpoint (minus the preheat margin) or the stove stops."""
         rise = self._rise
         if rise is None:
             return
         now = time.time()
         status = self.status
         temp = self.room_temp
-        power = _float(self._state(self.power_id))
         if (self._attr(self.climate_id, "preset_mode") or "").lower() == "comfort":
             # The stove's own Comfort thermostat chooses the power: not comparable.
             rise["comfort_preset"] = True
-        ended = (
-            status not in logic.BURNING_STATES
-            or now - rise["t0"] > RISE_MAX_S
-            or (
-                power is not None
-                and power < logic.HIGH_POWER
-                and any(p[2] >= logic.HIGH_POWER for p in rise["points"])
-                and status in logic.RUNNING_STATES
-            )
+        if temp is not None:
+            rise["points"].append((now, temp))
+        target = (
+            None if self.setpoint is None else self.setpoint - logic.PREHEAT_TARGET_MARGIN
         )
-        if not ended and temp is not None and power is not None:
-            rise["points"].append((now, temp, power))
-            return
-        if not ended:
+        reached = target is not None and temp is not None and temp >= target - 1e-6
+        ended = status not in logic.BURNING_STATES or now - rise["t0"] > RISE_MAX_S
+        if not (reached or ended):
             return
         self._rise = None
-        if rise["comfort_preset"]:
-            _LOGGER.debug("Rise ignored: stove in its own Comfort mode")
+        if rise["comfort_preset"] or target is None:
+            _LOGGER.debug("Rise ignored (stove Comfort mode or no setpoint)")
             return
-        result = logic.analyze_rise(rise["points"], rise["t0"], rise["start_temp"])
+        result = logic.analyze_rise(rise["points"], rise["t0"], rise["start_temp"], target)
         if result is None:
             _LOGGER.debug("Rise not usable (%s points)", len(rise["points"]))
             return
@@ -423,10 +434,45 @@ class RikaRegulator:
                     lag_min=lag,
                     outdoor=rise["outdoor"],
                     start_temp=rise["start_temp"],
+                    method=logic.LEARNING_METHOD,
                 )
             ]
         )[-logic.MAX_SAMPLES :]
         _LOGGER.info("Learned rise: %.2f °C/h, ignition lag %.0f min", rate, lag)
+        self._save()
+
+    def _start_stop(self) -> None:
+        """The stove stopped: follow the room to learn the overshoot."""
+        temp = self.room_temp
+        self._stop = (
+            None
+            if temp is None
+            else {"t0": time.time(), "temp": temp, "peak": temp, "outdoor": self.outdoor_temp}
+        )
+
+    def _track_stop(self) -> None:
+        stop = self._stop
+        if stop is None:
+            return
+        now = time.time()
+        temp = self.room_temp
+        if temp is not None:
+            stop["peak"] = max(stop["peak"], temp)
+        restarted = self.status in logic.IGNITION_STATES
+        peak_passed = (
+            temp is not None
+            and now - stop["t0"] >= 1200
+            and temp <= stop["peak"] - logic.STOP_PEAK_DROP
+        )
+        if not (restarted or peak_passed or now - stop["t0"] >= logic.STOP_OBSERVE_S):
+            return
+        self._stop = None
+        rise = round(max(0.0, stop["peak"] - stop["temp"]), 2)
+        self.stop_samples = (
+            self.stop_samples
+            + [logic.StopSample(timestamp=stop["t0"], rise=rise, outdoor=stop["outdoor"])]
+        )[-logic.MAX_SAMPLES :]
+        _LOGGER.info("Learned overshoot after stop: +%.1f °C", rise)
         self._save()
 
     def _update_preheat(self, now: float) -> None:
@@ -536,8 +582,20 @@ class RikaRegulator:
                     temp, self.setpoint, self.rate, self.settings, self.boost
                 )
 
+            self.learned_stop_rise = logic.estimate_stop_rise(
+                self.stop_samples, self.outdoor_temp
+            )
+            self.applied_stop_offset = (
+                logic.stop_offset(self.learned_stop_rise, self.settings.hysteresis)
+                if self.learned_stop_enabled
+                else 0.0
+            )
             if self.pilot and not self.firenet:
-                decision = logic.decide(self._inputs(now), self.memory, self.settings)
+                decision = logic.decide(
+                    replace(self._inputs(now), stop_offset=self.applied_stop_offset),
+                    self.memory,
+                    self.settings,
+                )
                 self.memory = decision.memory
                 self.last_reason = decision.reason
                 if decision.firenet_detected:
@@ -676,6 +734,11 @@ class RikaRegulator:
         )
         await self.async_release_firenet()
 
+    async def async_set_learned_stop(self, enabled: bool) -> None:
+        """Enable/disable the learned early stop."""
+        self.learned_stop_enabled = enabled
+        await self.async_evaluate()
+
     async def async_set_preheat(self, enabled: bool) -> None:
         """Enable/disable the anticipated start."""
         self.preheat_enabled = enabled
@@ -748,6 +811,8 @@ class RikaRegulator:
             "learning": {
                 "rate": self.learned_rate,
                 "lag_min": self.learned_lag,
+                "stop_rise": self.learned_stop_rise,
+                "stop_offset": self.applied_stop_offset,
                 "current_rise_points": len(self._rise["points"]) if self._rise else None,
             },
             "runtime": {

@@ -24,16 +24,19 @@ from logic import (  # noqa: E402
     RiseSample,
     Setpoints,
     Settings,
+    StopSample,
     active_setpoint,
     analyze_rise,
     compute_power,
     decide,
     estimate_rate,
+    estimate_stop_rise,
     parse_day,
     parse_schedule,
     preheat_duration_min,
     real_mode,
     schedule_state,
+    stop_offset,
     temperature_rate,
 )
 
@@ -356,33 +359,34 @@ def test_schedule_until_midnight_and_empty_week():
 
 
 
-def _rise(lag_min=15, rate=1.2, minutes=90, power_drop_at=None, start=18.0):
-    """Points every minute: flat during lag, then +rate °C/h at 100 %."""
+def _rise(lag_min=15, rate=1.2, minutes=200, start=18.0):
+    """Points every minute: flat during lag, then +rate °C/h."""
     pts = []
     for m in range(minutes + 1):
         temp = start if m < lag_min else start + 0.1 + (m - lag_min) * rate / 60
-        power = 100 if power_drop_at is None or m < power_drop_at else 60
-        pts.append((m * 60.0, round(temp, 2), power))
+        pts.append((m * 60.0, round(temp, 2)))
     return pts
 
 
 def test_analyze_rise():
-    rate, lag = analyze_rise(_rise(), 0.0, 18.0)
+    rate, lag = analyze_rise(_rise(), 0.0, 18.0, 20.8)
     assert abs(rate - 1.2) < 0.05
-    assert lag == 15
+    assert lag == 20  # +0.1 at 15 min, +0.2 five minutes later
 
 
-def test_analyze_rise_stops_at_modulation():
-    rate, _ = analyze_rise(_rise(power_drop_at=60), 0.0, 18.0)
-    assert abs(rate - 1.2) < 0.05
+def test_analyze_rise_needs_target_and_gap():
+    assert analyze_rise(_rise(minutes=60), 0.0, 18.0, 20.8) is None  # not reached
+    assert analyze_rise(_rise(start=20.4), 0.0, 20.4, 20.8) is None  # gap too small
+    flat = [(m * 60.0, 18.0) for m in range(200)]
+    assert analyze_rise(flat, 0.0, 18.0, 20.8) is None
 
 
-def test_analyze_rise_rejects_short_or_flat():
-    assert analyze_rise(_rise(minutes=25), 0.0, 18.0) is None
-    flat = [(m * 60.0, 18.0, 100) for m in range(90)]
-    assert analyze_rise(flat, 0.0, 18.0) is None
-    low_power = [(ts, t, 50) for ts, t, _ in _rise()]
-    assert analyze_rise(low_power, 0.0, 18.0) is None
+def test_analyze_rise_matches_real_tuesday():
+    # Tue 8 Dec: ignition 05:21 at 17.6 °C, a 0.1 °C jitter at once, real
+    # gain (+0.2) after 46 min, 20.8 °C after 198 min -> 3.0 °C / 152 min
+    pts = [(0.0, 17.6), (60.0, 17.7), (120.0, 17.6), (46 * 60.0, 17.8), (198 * 60.0, 20.8)]
+    rate, lag = analyze_rise(pts, 0.0, 17.6, 20.8)
+    assert rate == 1.18 and lag == 46
 
 
 def test_estimate_rate_defaults_and_median():
@@ -398,6 +402,28 @@ def test_estimate_rate_follows_outdoor_temperature():
     mild, _ = estimate_rate(s, 9.0)
     assert cold < mild
     assert abs(cold - 0.6) < 0.05 and abs(mild - 1.5) < 0.05
+
+
+def test_estimate_rate_ignores_unphysical_trend():
+    # faster when colder makes no sense: median is used
+    s = [RiseSample(0, r, 30, ext, 18) for r, ext in ((1.4, 1), (1.3, 4), (1.1, 8), (0.9, 10))]
+    assert estimate_rate(s, 0.0)[0] == estimate_rate(s, 10.0)[0] == 1.2
+
+
+def test_stop_rise_learning():
+    assert estimate_stop_rise([], 5.0) == 0.0
+    # real week: small rise when cold, bigger when mild
+    pairs = [(1.6, 0.1), (5.1, 0.1), (8.1, 0.1), (10.2, 0.3), (10.8, 0.4), (10.9, 0.8), (10.8, 1.1)]
+    s = [StopSample(0, r, ext) for ext, r in pairs]
+    assert estimate_stop_rise(s, 2.0) < estimate_stop_rise(s, 10.5)
+    assert stop_offset(estimate_stop_rise(s, 10.5), 0.5) == 0.4  # capped: stop >= setpoint + 0.1
+    assert stop_offset(0.15, 0.5) == 0.15
+
+
+def test_decide_stops_earlier_with_learned_offset():
+    assert decide(inputs(room_temp=21.2), memory(), S).commands != [(CMD_HVAC, "off")]
+    d = decide(inputs(room_temp=21.2, stop_offset=0.3), memory(), S)
+    assert d.commands == [(CMD_HVAC, "off")]
 
 
 def test_preheat_duration():

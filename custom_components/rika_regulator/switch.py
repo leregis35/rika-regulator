@@ -38,6 +38,12 @@ SWITCHES = (
         lambda r, v: r.async_set_firenet(v),
     ),
     SwitchSpec(
+        "learned_stop",
+        "mdi:stop-circle-outline",
+        lambda r: r.learned_stop_enabled,
+        lambda r, v: r.async_set_learned_stop(v),
+    ),
+    SwitchSpec(
         "preheat",
         "mdi:clock-start",
         lambda r: r.preheat_enabled,
