@@ -164,23 +164,7 @@ views:
                                   - switch.rika_regulator_firenet_priority
                                 show_state: false
                                 tap_action:
-                                  action: javascript
-                                  javascript: |
-                                    [[[
-                                      const pilotage = states['switch.rika_regulator_regulation']?.state === 'on';
-                                      const firenet = states['switch.rika_regulator_firenet_priority']?.state === 'on';
-                                      const c = Number(states['sensor.rika_regulator_active_setpoint']?.state);
-                                      const lo = Number(states['sensor.rika_regulator_active_setpoint']?.attributes?.low_threshold ?? c - 0.5);
-                                      const hi = Number(states['sensor.rika_regulator_active_setpoint']?.attributes?.high_threshold ?? c + 0.5);
-                                      const t = Number(states['sensor.my_stove_my_stove_room_temperature']?.state);
-                                      const fr = (x) => x.toFixed(1).replace('.', ',');
-                                      const info = (m) => hass.callService('browser_mod', 'notification', {message: m});
-                                      if (pilotage && firenet) { info('Priorité FireNet active : le poêle se commande depuis FireNet.'); return; }
-                                      if (pilotage) { info(`Régulation HA active : démarrage en manuel à ${fr(lo)} °C, arrêt à ${fr(hi)} °C. Coupe la régulation pour choisir un mode.`); return; }
-                                      if (entity.state === 'off' && t >= hi) { info(`Allumage bloqué : ${fr(t)} °C, au-dessus du seuil de ${fr(hi)} °C`); return; }
-                                      hass.callService('climate', 'set_hvac_mode', {entity_id: 'climate.my_stove', hvac_mode: 'heat'});
-                                      setTimeout(() => hass.callService('climate', 'set_preset_mode', {entity_id: 'climate.my_stove', preset_mode: 'none'}), 5000);
-                                    ]]]
+                                  action: none
                                 hold_action:
                                   action: more-info
                                 styles:
@@ -229,21 +213,7 @@ views:
                                 icon: mdi:autorenew
                                 show_state: false
                                 tap_action:
-                                  action: javascript
-                                  javascript: |
-                                    [[[
-                                      const pilotage = states['switch.rika_regulator_regulation']?.state === 'on';
-                                      const firenet = states['switch.rika_regulator_firenet_priority']?.state === 'on';
-                                      const c = Number(states['sensor.rika_regulator_active_setpoint']?.state);
-                                      const lo = Number(states['sensor.rika_regulator_active_setpoint']?.attributes?.low_threshold ?? c - 0.5);
-                                      const hi = Number(states['sensor.rika_regulator_active_setpoint']?.attributes?.high_threshold ?? c + 0.5);
-                                      const t = Number(states['sensor.my_stove_my_stove_room_temperature']?.state);
-                                      const fr = (x) => x.toFixed(1).replace('.', ',');
-                                      const info = (m) => hass.callService('browser_mod', 'notification', {message: m});
-                                      if (pilotage && firenet) { info('Priorité FireNet active : le poêle se commande depuis FireNet.'); return; }
-                                      if (pilotage) { info(`Régulation HA active : démarrage en manuel à ${fr(lo)} °C, arrêt à ${fr(hi)} °C. Coupe la régulation pour choisir un mode.`); return; }
-                                      hass.callService('climate', 'set_hvac_mode', {entity_id: 'climate.my_stove', hvac_mode: 'auto'});
-                                    ]]]
+                                  action: none
                                 hold_action:
                                   action: more-info
                                 styles:
@@ -287,21 +257,7 @@ views:
                                   - switch.rika_regulator_firenet_priority
                                 show_state: false
                                 tap_action:
-                                  action: javascript
-                                  javascript: |
-                                    [[[
-                                      const pilotage = states['switch.rika_regulator_regulation']?.state === 'on';
-                                      const firenet = states['switch.rika_regulator_firenet_priority']?.state === 'on';
-                                      const c = Number(states['sensor.rika_regulator_active_setpoint']?.state);
-                                      const lo = Number(states['sensor.rika_regulator_active_setpoint']?.attributes?.low_threshold ?? c - 0.5);
-                                      const hi = Number(states['sensor.rika_regulator_active_setpoint']?.attributes?.high_threshold ?? c + 0.5);
-                                      const t = Number(states['sensor.my_stove_my_stove_room_temperature']?.state);
-                                      const fr = (x) => x.toFixed(1).replace('.', ',');
-                                      const info = (m) => hass.callService('browser_mod', 'notification', {message: m});
-                                      if (pilotage && firenet) { info('Priorité FireNet active : le poêle se commande depuis FireNet.'); return; }
-                                      if (pilotage) { info(`Régulation HA active : démarrage en manuel à ${fr(lo)} °C, arrêt à ${fr(hi)} °C. Coupe la régulation pour choisir un mode.`); return; }
-                                      hass.callService('climate', 'set_preset_mode', {entity_id: 'climate.my_stove', preset_mode: 'comfort'});
-                                    ]]]
+                                  action: none
                                 hold_action:
                                   action: more-info
                                 styles:
@@ -836,9 +792,12 @@ views:
                           show_name: false
                           show_state: false
                           tap_action:
-                            action: javascript
-                            javascript: |
-                              [[[ const s = states['number.rika_regulator_comfort_setpoint']; const v = Number(s.state) - Number(s.attributes.step || 0.5); hass.callService('number', 'set_value', {entity_id: 'number.rika_regulator_comfort_setpoint', value: Math.max(v, s.attributes.min ?? v)}); ]]]
+                            action: perform-action
+                            perform_action: number.set_value
+                            target:
+                              entity_id: number.rika_regulator_comfort_setpoint
+                            data:
+                              value: "[[[ const s = states['number.rika_regulator_comfort_setpoint']; const v = Number(s.state) - Number(s.attributes.step || 0.5); return Math.max(v, Number(s.attributes.min ?? v)); ]]]"
                           styles:
                             card:
                               - height: 42px
@@ -858,9 +817,12 @@ views:
                           show_name: false
                           show_state: false
                           tap_action:
-                            action: javascript
-                            javascript: |
-                              [[[ const s = states['number.rika_regulator_comfort_setpoint']; const v = Number(s.state) + Number(s.attributes.step || 0.5); hass.callService('number', 'set_value', {entity_id: 'number.rika_regulator_comfort_setpoint', value: Math.min(v, s.attributes.max ?? v)}); ]]]
+                            action: perform-action
+                            perform_action: number.set_value
+                            target:
+                              entity_id: number.rika_regulator_comfort_setpoint
+                            data:
+                              value: "[[[ const s = states['number.rika_regulator_comfort_setpoint']; const v = Number(s.state) + Number(s.attributes.step || 0.5); return Math.min(v, Number(s.attributes.max ?? v)); ]]]"
                           styles:
                             card:
                               - height: 42px
@@ -946,9 +908,12 @@ views:
                           show_name: false
                           show_state: false
                           tap_action:
-                            action: javascript
-                            javascript: |
-                              [[[ const s = states['number.rika_regulator_remote_work_setpoint']; const v = Number(s.state) - Number(s.attributes.step || 0.5); hass.callService('number', 'set_value', {entity_id: 'number.rika_regulator_remote_work_setpoint', value: Math.max(v, s.attributes.min ?? v)}); ]]]
+                            action: perform-action
+                            perform_action: number.set_value
+                            target:
+                              entity_id: number.rika_regulator_remote_work_setpoint
+                            data:
+                              value: "[[[ const s = states['number.rika_regulator_remote_work_setpoint']; const v = Number(s.state) - Number(s.attributes.step || 0.5); return Math.max(v, Number(s.attributes.min ?? v)); ]]]"
                           styles:
                             card:
                               - height: 42px
@@ -968,9 +933,12 @@ views:
                           show_name: false
                           show_state: false
                           tap_action:
-                            action: javascript
-                            javascript: |
-                              [[[ const s = states['number.rika_regulator_remote_work_setpoint']; const v = Number(s.state) + Number(s.attributes.step || 0.5); hass.callService('number', 'set_value', {entity_id: 'number.rika_regulator_remote_work_setpoint', value: Math.min(v, s.attributes.max ?? v)}); ]]]
+                            action: perform-action
+                            perform_action: number.set_value
+                            target:
+                              entity_id: number.rika_regulator_remote_work_setpoint
+                            data:
+                              value: "[[[ const s = states['number.rika_regulator_remote_work_setpoint']; const v = Number(s.state) + Number(s.attributes.step || 0.5); return Math.min(v, Number(s.attributes.max ?? v)); ]]]"
                           styles:
                             card:
                               - height: 42px
@@ -1056,9 +1024,12 @@ views:
                           show_name: false
                           show_state: false
                           tap_action:
-                            action: javascript
-                            javascript: |
-                              [[[ const s = states['number.rika_regulator_eco_setpoint']; const v = Number(s.state) - Number(s.attributes.step || 0.5); hass.callService('number', 'set_value', {entity_id: 'number.rika_regulator_eco_setpoint', value: Math.max(v, s.attributes.min ?? v)}); ]]]
+                            action: perform-action
+                            perform_action: number.set_value
+                            target:
+                              entity_id: number.rika_regulator_eco_setpoint
+                            data:
+                              value: "[[[ const s = states['number.rika_regulator_eco_setpoint']; const v = Number(s.state) - Number(s.attributes.step || 0.5); return Math.max(v, Number(s.attributes.min ?? v)); ]]]"
                           styles:
                             card:
                               - height: 42px
@@ -1078,9 +1049,12 @@ views:
                           show_name: false
                           show_state: false
                           tap_action:
-                            action: javascript
-                            javascript: |
-                              [[[ const s = states['number.rika_regulator_eco_setpoint']; const v = Number(s.state) + Number(s.attributes.step || 0.5); hass.callService('number', 'set_value', {entity_id: 'number.rika_regulator_eco_setpoint', value: Math.min(v, s.attributes.max ?? v)}); ]]]
+                            action: perform-action
+                            perform_action: number.set_value
+                            target:
+                              entity_id: number.rika_regulator_eco_setpoint
+                            data:
+                              value: "[[[ const s = states['number.rika_regulator_eco_setpoint']; const v = Number(s.state) + Number(s.attributes.step || 0.5); return Math.min(v, Number(s.attributes.max ?? v)); ]]]"
                           styles:
                             card:
                               - height: 42px
@@ -1166,9 +1140,12 @@ views:
                           show_name: false
                           show_state: false
                           tap_action:
-                            action: javascript
-                            javascript: |
-                              [[[ const s = states['number.rika_regulator_away_setpoint']; const v = Number(s.state) - Number(s.attributes.step || 0.5); hass.callService('number', 'set_value', {entity_id: 'number.rika_regulator_away_setpoint', value: Math.max(v, s.attributes.min ?? v)}); ]]]
+                            action: perform-action
+                            perform_action: number.set_value
+                            target:
+                              entity_id: number.rika_regulator_away_setpoint
+                            data:
+                              value: "[[[ const s = states['number.rika_regulator_away_setpoint']; const v = Number(s.state) - Number(s.attributes.step || 0.5); return Math.max(v, Number(s.attributes.min ?? v)); ]]]"
                           styles:
                             card:
                               - height: 42px
@@ -1188,9 +1165,12 @@ views:
                           show_name: false
                           show_state: false
                           tap_action:
-                            action: javascript
-                            javascript: |
-                              [[[ const s = states['number.rika_regulator_away_setpoint']; const v = Number(s.state) + Number(s.attributes.step || 0.5); hass.callService('number', 'set_value', {entity_id: 'number.rika_regulator_away_setpoint', value: Math.min(v, s.attributes.max ?? v)}); ]]]
+                            action: perform-action
+                            perform_action: number.set_value
+                            target:
+                              entity_id: number.rika_regulator_away_setpoint
+                            data:
+                              value: "[[[ const s = states['number.rika_regulator_away_setpoint']; const v = Number(s.state) + Number(s.attributes.step || 0.5); return Math.min(v, Number(s.attributes.max ?? v)); ]]]"
                           styles:
                             card:
                               - height: 42px
