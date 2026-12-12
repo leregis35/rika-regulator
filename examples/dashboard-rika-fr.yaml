@@ -1216,6 +1216,9 @@ views:
                     return `${entity.state === 'auto' ? 'ACTIF' : 'IGNORÉ'} · MODE : ${eff}${temp}${next}`;
                   ]]]
                 tap_action:
+                  action: navigate
+                  navigation_path: /config/integrations/integration/rika_regulator
+                hold_action:
                   action: more-info
                 styles:
                   card:
