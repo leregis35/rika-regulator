@@ -431,3 +431,56 @@ def test_preheat_duration():
     assert preheat_duration_min(18.0, 20.8, 1.2, 20, 3) == 160
     assert preheat_duration_min(18.0, 20.8, 0.5, 20, 3) == 180  # capped
     assert preheat_duration_min(21.0, 20.8, 1.2, 20, 3) == 0
+
+
+# --- lost commands ------------------------------------------------------------------
+
+
+def test_lost_stop_command_is_sent_again_not_firenet():
+    # Night of 12-13 Dec: the "off" sent at the high threshold was not applied,
+    # the stove kept burning and HA took it for a FireNet change for 3 h.
+    hot = inputs(room_temp=22.1, now=NOW)
+    first = decide(hot, memory(), S)
+    assert first.reason == "stop_high_threshold"
+    assert first.commands == [(CMD_HVAC, "off")]
+    assert first.memory.before_mode == "heat"
+
+    later = inputs(room_temp=22.3, now=NOW + 200)  # still heat + none, 60 %
+    retry = decide(later, first.memory, S)
+    assert not retry.firenet_detected
+    assert retry.reason == "retry_command"
+    assert retry.commands == [(CMD_HVAC, "off")]
+    assert retry.memory.retries == 1
+
+    again = decide(inputs(room_temp=22.4, now=NOW + 400), retry.memory, S)
+    assert again.reason == "retry_command" and again.memory.retries == 2
+
+    applied = decide(inputs(room_temp=22.4, hvac="off", now=NOW + 600), again.memory, S)
+    assert applied.reason != "retry_command" and not applied.firenet_detected
+
+
+def test_lost_power_command_is_sent_again():
+    d = decide(inputs(room_temp=21.3, power=80, now=NOW), memory(expected_power=80), S)
+    assert d.reason == "modulation"
+    target = d.commands[0][1]
+    retry = decide(inputs(room_temp=21.3, power=80, now=NOW + 200), d.memory, S)
+    assert retry.reason == "retry_command"
+    assert retry.commands == [(CMD_POWER, target)]
+
+
+def test_real_firenet_change_after_command_is_still_detected():
+    first = decide(inputs(room_temp=22.1, now=NOW), memory(), S)
+    # Someone selects Comfort in the app instead.
+    d = decide(inputs(room_temp=22.1, preset="comfort", now=NOW + 200), first.memory, S)
+    assert d.firenet_detected
+
+
+def test_memory_survives_json_round_trip():
+    import json
+    from dataclasses import asdict
+
+    first = decide(inputs(room_temp=22.1, now=NOW), memory(), S)
+    stored = Memory(**json.loads(json.dumps(asdict(first.memory))))
+    retry = decide(inputs(room_temp=22.3, now=NOW + 200), stored, S)
+    assert retry.reason == "retry_command"
+    assert retry.commands == [(CMD_HVAC, "off")]

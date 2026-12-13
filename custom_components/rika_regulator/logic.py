@@ -101,6 +101,14 @@ class Memory:
     last_start: float = 0.0
     last_stop: float = 0.0
     running_since: float = 0.0
+    # Last commands sent and the stove state just before them: if the stove
+    # is still in that state once the cloud delay is over, the commands were
+    # lost (cloud or stove hiccup) and are sent again instead of being taken
+    # for a FireNet change.
+    pending: list = field(default_factory=list)
+    before_mode: str | None = None
+    before_power: float | None = None
+    retries: int = 0
 
 
 @dataclass
@@ -193,6 +201,10 @@ def resync(inputs: Inputs, memory: Memory) -> Memory:
         expected_mode=real_mode(inputs.hvac, inputs.preset),
         expected_power=inputs.power,
         last_command=inputs.now,
+        pending=[],
+        before_mode=None,
+        before_power=None,
+        retries=0,
     )
 
 
@@ -202,6 +214,30 @@ def resync(inputs: Inputs, memory: Memory) -> Memory:
 def decide(inputs: Inputs, memory: Memory, settings: Settings) -> Decision:
     """Decide what to do now. Call only when regulation is active
     (pilot on, FireNet priority off)."""
+    decision = _decide(inputs, memory, settings)
+    if decision.commands and decision.reason != "retry_command":
+        decision.memory = replace(
+            decision.memory,
+            pending=[list(command) for command in decision.commands],
+            before_mode=real_mode(inputs.hvac, inputs.preset),
+            before_power=inputs.power,
+            retries=0,
+        )
+    return decision
+
+
+def _commands_lost(inputs: Inputs, memory: Memory) -> bool:
+    """True when the stove is exactly as it was before our last commands."""
+    if not memory.pending or memory.before_mode is None:
+        return False
+    if real_mode(inputs.hvac, inputs.preset) != memory.before_mode:
+        return False
+    return memory.before_power is None or (
+        inputs.power is not None and abs(inputs.power - memory.before_power) < 1
+    )
+
+
+def _decide(inputs: Inputs, memory: Memory, settings: Settings) -> Decision:
     now = inputs.now
     mode = real_mode(inputs.hvac, inputs.preset)
     if (
@@ -223,6 +259,12 @@ def decide(inputs: Inputs, memory: Memory, settings: Settings) -> Decision:
     )
     if mismatch and now - memory.last_command < CLOUD_GRACE_S:
         return Decision(memory, reason="waiting_cloud")
+    if mismatch and _commands_lost(inputs, memory):
+        return Decision(
+            replace(memory, last_command=now, retries=memory.retries + 1),
+            [tuple(command) for command in memory.pending],
+            reason="retry_command",
+        )
     if mismatch:
         return Decision(memory, firenet_detected=True, reason="external_change")
 

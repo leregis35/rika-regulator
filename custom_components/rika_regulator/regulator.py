@@ -601,7 +601,14 @@ class RikaRegulator:
                 if decision.firenet_detected:
                     self._activate_firenet(now)
                 elif decision.commands:
-                    _LOGGER.debug("Decision %s: %s", decision.reason, decision.commands)
+                    if decision.reason == "retry_command":
+                        _LOGGER.warning(
+                            "Stove did not apply %s (attempt %d), sending again",
+                            decision.commands,
+                            self.memory.retries + 1,
+                        )
+                    else:
+                        _LOGGER.debug("Decision %s: %s", decision.reason, decision.commands)
                     await self._execute(decision.commands)
             self._save()
             self._push()
