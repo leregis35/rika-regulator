@@ -2,7 +2,8 @@
   "domain": "rika_regulator",
   "name": "RIKA Regulator",
   "after_dependencies": [
-    "rika_firenet"
+    "rika_firenet",
+    "schedule"
   ],
   "codeowners": [
     "@leregis35"
@@ -14,5 +15,5 @@
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/leregis35/rika-regulator/issues",
   "requirements": [],
-  "version": "0.3.3"
+  "version": "0.3.4"
 }

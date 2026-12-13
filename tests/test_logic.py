@@ -484,3 +484,60 @@ def test_memory_survives_json_round_trip():
     retry = decide(inputs(room_temp=22.3, now=NOW + 200), stored, S)
     assert retry.reason == "retry_command"
     assert retry.commands == [(CMD_HVAC, "off")]
+
+
+# --- schedule helper with a "mode" per block --------------------------------------
+
+
+def test_block_is_comfort():
+    from logic import block_is_comfort
+
+    assert block_is_comfort(None)
+    assert block_is_comfort({})
+    assert block_is_comfort({"mode": "confort"})
+    assert block_is_comfort({"mode": "Confort"})
+    assert block_is_comfort({"mode": "comfort"})
+    assert not block_is_comfort({"mode": "nuit_absence"})
+    assert not block_is_comfort({"mode": "éco"})
+
+
+def test_week_from_ha_schedule_keeps_only_comfort_blocks():
+    from datetime import time
+
+    from logic import week_from_ha_schedule
+
+    night = {"mode": "nuit_absence"}
+    comfort = {"mode": "confort"}
+    weekday = [
+        {"from": time(0, 0), "to": time(5, 20), "data": night},
+        {"from": time(5, 20), "to": time(13, 30), "data": comfort},
+        {"from": time(13, 30), "to": time(17, 0), "data": night},
+        {"from": time(17, 0), "to": time(22, 30), "data": comfort},
+        {"from": time(22, 30), "to": time.max, "data": night},
+    ]
+    config = {d: weekday for d in ("monday", "tuesday", "wednesday", "thursday", "friday")}
+    config["saturday"] = [
+        {"from": "00:00:00", "to": "06:00:00", "data": night},
+        {"from": "06:00:00", "to": "23:00:00", "data": comfort},
+        {"from": "23:00:00", "to": "24:00:00", "data": night},
+    ]
+    config["sunday"] = [
+        {"from": time(0, 0), "to": time(7, 0), "data": night},
+        {"from": time(7, 0), "to": time(22, 30), "data": comfort},
+        {"from": time(22, 30), "to": time(23, 59, 59), "data": night},
+    ]
+    week = week_from_ha_schedule(config)
+    assert week["mon"] == [(320, 810), (1020, 1350)]
+    assert week["sat"] == [(360, 1380)]
+    assert week["sun"] == [(420, 1350)]
+    # Saturday 23:30: eco, next comfort at Sunday 07:00 (7.5 h later).
+    assert schedule_state(week, 5, 23 * 60 + 30) == (False, 450)
+    # Sunday 07:40: comfort until 22:30.
+    assert schedule_state(week, 6, 7 * 60 + 40) == (True, 890)
+
+
+def test_week_from_ha_schedule_rejects_garbage():
+    from logic import week_from_ha_schedule
+
+    with pytest.raises(ValueError):
+        week_from_ha_schedule({"monday": [{"from": "x"}]})

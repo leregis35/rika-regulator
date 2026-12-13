@@ -381,3 +381,72 @@ async def test_setpoint_step_is_0_1(hass: HomeAssistant) -> None:
     )
     assert hass.states.get("number.rika_regulator_comfort_setpoint").state == "21.2"
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_schedule_entity_blocks_with_mode(hass: HomeAssistant, freezer) -> None:
+    """Schedule helper on 24/7 with a "mode" in each block (user setup, 13 Dec):
+    only the "confort" blocks are comfort periods."""
+    from homeassistant.setup import async_setup_component
+    from homeassistant.util import dt as dt_util
+
+    from custom_components.rika_regulator.const import CONF_SCHEDULE
+
+    def at(text: str):
+        return dt_util.as_utc(
+            dt_util.parse_datetime(text).replace(tzinfo=dt_util.get_default_time_zone())
+        )
+
+    night = {"mode": "nuit_absence"}
+    comfort = {"mode": "confort"}
+    freezer.move_to(at("2026-12-12T23:30:00"))  # Saturday
+    assert await async_setup_component(
+        hass,
+        "schedule",
+        {
+            "schedule": {
+                "planning": {
+                    "name": "Planning",
+                    "saturday": [
+                        {"from": "00:00:00", "to": "06:00:00", "data": night},
+                        {"from": "06:00:00", "to": "23:00:00", "data": comfort},
+                        {"from": "23:00:00", "to": "24:00:00", "data": night},
+                    ],
+                    "sunday": [
+                        {"from": "00:00:00", "to": "07:00:00", "data": night},
+                        {"from": "07:00:00", "to": "22:30:00", "data": comfort},
+                        {"from": "22:30:00", "to": "24:00:00", "data": night},
+                    ],
+                }
+            }
+        },
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get("schedule.planning").state == "on"
+
+    set_stove(hass, room=21.0)
+    entry = MockConfigEntry(
+        domain=DOMAIN, data=DATA, unique_id=CLIMATE,
+        options={CONF_SCHEDULE: "schedule.planning"},
+    )
+    entry.add_to_hass(hass)
+    with patch("custom_components.rika_regulator.regulator.COMMAND_DELAY_S", 0):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        reg = entry.runtime_data
+        reg.mode = "auto"
+        await reg._refresh_ha_schedule()
+        await reg.async_evaluate()
+        await hass.async_block_till_done()
+
+    period = hass.states.get("binary_sensor.rika_regulator_comfort_period")
+    assert period.state == "off"
+    assert period.attributes["source"] == "entity_blocks"
+    assert "07:00" in period.attributes["next_change"]
+    assert hass.states.get("sensor.rika_regulator_active_setpoint").state == "18.0"
+
+    freezer.move_to(at("2026-12-13T07:40:00"))
+    await reg.async_evaluate()
+    await hass.async_block_till_done()
+    assert hass.states.get("binary_sensor.rika_regulator_comfort_period").state == "on"
+    assert hass.states.get("sensor.rika_regulator_active_setpoint").state == "21.0"
+    assert await hass.config_entries.async_unload(entry.entry_id)

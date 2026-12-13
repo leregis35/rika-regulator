@@ -17,7 +17,9 @@ Principle
 
 from __future__ import annotations
 
+import unicodedata
 from dataclasses import dataclass, field, replace
+from datetime import time as dt_time
 
 # --- Stove status values (Rika Firenet integration, old and new names) -------
 
@@ -515,6 +517,68 @@ def schedule_state(
             if is_on(nd, nm) != now_on:
                 return now_on, delta
     return now_on, -1
+
+
+# --- Home Assistant schedule helper with a "mode" in each block ---------------------------
+
+#: Values of a block's ``mode`` data that mean comfort (accents and case ignored).
+#: A block without ``mode`` data is a comfort block; any other value is eco.
+COMFORT_BLOCK_MODES = frozenset(
+    {"confort", "comfort", "jour", "day", "home", "maison", "presence", "present", "on"}
+)
+
+
+def _normalise(value: object) -> str:
+    text = unicodedata.normalize("NFKD", str(value)).encode("ascii", "ignore").decode()
+    return text.strip().lower().replace(" ", "_").replace("-", "_")
+
+
+def block_is_comfort(data: object) -> bool:
+    """True for a schedule block that means comfort (see COMFORT_BLOCK_MODES)."""
+    if not isinstance(data, dict) or data.get("mode") in (None, ""):
+        return True
+    return _normalise(data["mode"]) in COMFORT_BLOCK_MODES
+
+
+def _block_minutes(value: object, end: bool) -> int:
+    """Minutes since midnight of a block bound (``time`` or ``"HH:MM[:SS]"``)."""
+    if isinstance(value, dt_time):
+        if end and value == dt_time.max:
+            return 1440
+        minutes = value.hour * 60 + value.minute
+        if end and value.second >= 59:
+            minutes += 1  # 23:59:59 means midnight
+        return minutes
+    text = str(value)
+    if end and text.startswith(("24:00", "23:59:59")):
+        return 1440
+    hours, minutes = text.split(":")[:2]
+    return int(hours) * 60 + int(minutes)
+
+
+HA_WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+
+
+def week_from_ha_schedule(config: dict) -> dict[str, list[tuple[int, int]]]:
+    """Comfort ranges of each day from ``schedule.get_schedule`` data.
+
+    Blocks whose ``mode`` is not a comfort value are left out, so they count
+    as eco. Raises ``ValueError`` on unreadable data."""
+    week: dict[str, list[tuple[int, int]]] = {}
+    try:
+        for day, ha_day in zip(DAYS, HA_WEEKDAYS, strict=True):
+            ranges = []
+            for block in config.get(ha_day) or []:
+                if not block_is_comfort(block.get("data")):
+                    continue
+                start = _block_minutes(block["from"], end=False)
+                stop = _block_minutes(block["to"], end=True)
+                if stop > start:
+                    ranges.append((start, stop))
+            week[day] = sorted(ranges)
+    except (AttributeError, KeyError, TypeError, ValueError) as err:
+        raise ValueError(str(err)) from err
+    return week
 
 
 # --- Learning of the heating rate & anticipated start ------------------------------------

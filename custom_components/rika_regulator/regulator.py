@@ -122,6 +122,7 @@ class RikaRegulator:
         self.room_id: str = conf[CONF_ROOM_TEMP]
         self.outdoor_id: str | None = conf.get(CONF_OUTDOOR_TEMP) or None
         self.schedule_id: str | None = conf.get(CONF_SCHEDULE) or None
+        self._ha_week: dict[str, list[tuple[int, int]]] | None = None
         self.remote_work_end = dt_util.parse_time(
             conf.get(CONF_REMOTE_WORK_END) or DEFAULT_REMOTE_WORK_END
         )
@@ -246,7 +247,11 @@ class RikaRegulator:
             self.hass.bus.async_listen(EVENT_CALL_SERVICE, self._on_call_service)
         )
         self._add_sample()
-        self.hass.async_create_task(self.async_evaluate())
+        self.hass.async_create_task(self._first_evaluate())
+
+    async def _first_evaluate(self) -> None:
+        await self._refresh_ha_schedule()
+        await self.async_evaluate()
 
     async def async_unload(self) -> None:
         """Stop everything and save."""
@@ -319,15 +324,37 @@ class RikaRegulator:
         otherwise from the built-in weekly schedule."""
         if self.schedule_id:
             state = self._state(self.schedule_id)
-            self.comfort_period = None if state is None else state == "on"
+            if state is not None and self._ha_week is not None:
+                # Full schedule known: blocks with a non-comfort "mode" are eco,
+                # and the next change is the next comfort/eco boundary.
+                self._schedule_from_week(self._ha_week)
+                return
+            self.comfort_period = (
+                None
+                if state is None
+                else state == "on"
+                and logic.block_is_comfort(
+                    {"mode": self._attr(self.schedule_id, "mode")}
+                )
+            )
             next_event = self._attr(self.schedule_id, "next_event")
             if isinstance(next_event, str):
                 next_event = dt_util.parse_datetime(next_event)
             self.next_change = next_event if isinstance(next_event, datetime) else None
             return
+        self._schedule_from_week(self.week)
+
+    @property
+    def schedule_source(self) -> str:
+        """Where the comfort periods come from (shown on the binary sensor)."""
+        if not self.schedule_id:
+            return "built_in"
+        return "entity_blocks" if self._ha_week is not None else "entity"
+
+    def _schedule_from_week(self, week: dict[str, list[tuple[int, int]]]) -> None:
         now = dt_util.now()
         minute = now.hour * 60 + now.minute
-        on, delta = logic.schedule_state(self.week, now.weekday(), minute)
+        on, delta = logic.schedule_state(week, now.weekday(), minute)
         self.comfort_period = on
         self.next_change = (
             None
@@ -371,9 +398,33 @@ class RikaRegulator:
                 self._start_rise()
             if new_s in logic.SHUTDOWN_STATES and old_s in logic.BURNING_STATES:
                 self._start_stop()
+        elif entity_id == self.schedule_id:
+            self.hass.async_create_task(self._first_evaluate())
+            return
         self.hass.async_create_task(self.async_evaluate())
 
+    async def _refresh_ha_schedule(self) -> None:
+        """Read the whole schedule helper (blocks and their "mode" data)."""
+        if not self.schedule_id or self._state(self.schedule_id) is None:
+            self._ha_week = None
+            return
+        try:
+            response = await self.hass.services.async_call(
+                "schedule",
+                "get_schedule",
+                {ATTR_ENTITY_ID: self.schedule_id},
+                blocking=True,
+                return_response=True,
+            )
+            config = (response or {}).get(self.schedule_id)
+            self._ha_week = logic.week_from_ha_schedule(config or {})
+        except (HomeAssistantError, ValueError, KeyError, AttributeError) as err:
+            if self._ha_week is not None:
+                _LOGGER.debug("Could not read %s: %s", self.schedule_id, err)
+            self._ha_week = None
+
     async def _on_tick(self, _now: Any) -> None:
+        await self._refresh_ha_schedule()
         self._add_sample()
         self._track_rise()
         self._track_stop()
@@ -816,6 +867,7 @@ class RikaRegulator:
                 "schedule": self.schedule_id,
             },
             "schedule": self.schedule_text,
+            "schedule_entity_comfort_ranges": self._ha_week,
             "learning": {
                 "rate": self.learned_rate,
                 "lag_min": self.learned_lag,

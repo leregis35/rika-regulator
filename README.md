@@ -86,7 +86,10 @@ period and the next change.
 
 Prefer the graphical editor of the Home Assistant *Schedule* helper? Select it as
 **External schedule** in the options: it then replaces the built-in schedule
-(on = Comfort, off = Eco).
+(on = Comfort, off = Eco). Each block may carry a `mode` value ("Advanced settings" →
+additional data): a block without `mode`, or with `mode: comfort` (or `confort`), is a
+Comfort period; any other value (`night`, `eco`, `away`…) counts as Eco. A schedule that
+is on 24/7 with `comfort` and `night` blocks therefore works, anticipated start included.
 
 ## Anticipated start (learning)
 

@@ -35,5 +35,5 @@ class RikaComfortPeriod(RikaRegulatorEntity, BinarySensorEntity):
         nxt = self._reg.next_change
         return {
             "next_change": nxt.isoformat() if nxt else None,
-            "source": "entity" if self._reg.schedule_id else "built_in",
+            "source": self._reg.schedule_source,
         }

@@ -53,6 +53,10 @@ la consigne Confort s'applique pendant ces plages et la consigne Éco en dehors 
 
 Vous préférez l'éditeur graphique de l'entrée *Planning* de Home Assistant ? Choisissez-la
 comme **Planning externe** dans les options : elle remplace alors le planning intégré.
+Chaque bloc peut porter une donnée `mode` (« Plus d'options » → Données supplémentaires) :
+un bloc sans `mode` ou avec `mode: confort` (ou `comfort`) est une plage Confort, tout
+autre valeur (`nuit_absence`, `eco`…) compte comme Éco. Un planning actif 24 h/24 avec des
+blocs `confort` et `nuit_absence` fonctionne donc, démarrage anticipé compris.
 
 ## Démarrage anticipé (apprentissage)
 
