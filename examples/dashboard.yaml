@@ -8,6 +8,7 @@ cards:
     title: RIKA Regulator
     entities:
       - select.rika_regulator_mode
+      - switch.rika_regulator_on_off
       - switch.rika_regulator_regulation
       - switch.rika_regulator_boost
       - switch.rika_regulator_firenet_priority

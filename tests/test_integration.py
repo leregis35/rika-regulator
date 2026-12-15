@@ -450,3 +450,65 @@ async def test_schedule_entity_blocks_with_mode(hass: HomeAssistant, freezer) ->
     assert hass.states.get("binary_sensor.rika_regulator_comfort_period").state == "on"
     assert hass.states.get("sensor.rika_regulator_active_setpoint").state == "21.0"
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_main_switch_off_stops_everything(hass: HomeAssistant) -> None:
+    """Main on/off switch: off = stove off and no start, even cold; on = back."""
+    set_stove(hass, hvac="heat", preset="none", power=60, status="running", room=21.0)
+    entry = await setup_entry(hass)
+    reg = entry.runtime_data
+    reg.pilot = True
+    reg.memory = replace(reg.memory, expected_mode="heat", expected_power=60, last_stop=0.0)
+    set_numbers = async_mock_service(hass, "number", "set_value")
+    set_hvac = async_mock_service(hass, "climate", "set_hvac_mode")
+    set_preset = async_mock_service(hass, "climate", "set_preset_mode")
+
+    with patch("custom_components.rika_regulator.regulator.COMMAND_DELAY_S", 0):
+        await hass.services.async_call(
+            "switch", "turn_off", {"entity_id": "switch.rika_regulator_on_off"},
+            blocking=True,
+        )
+        await hass.async_block_till_done()
+    assert [c.data["hvac_mode"] for c in set_hvac] == ["off"]
+    assert hass.states.get("switch.rika_regulator_on_off").state == "off"
+    assert hass.states.get("sensor.rika_regulator_regulation_state").state == "stopped"
+
+    # Cold room, stove off: nothing is started while the main switch is off.
+    set_stove(hass, room=17.0)
+    reg.memory = replace(reg.memory, last_stop=0.0)
+    with patch("custom_components.rika_regulator.regulator.COMMAND_DELAY_S", 0):
+        await reg.async_evaluate()
+        await hass.async_block_till_done()
+    assert len(set_hvac) == 1 and not set_numbers and not set_preset
+
+    # Back on: the regulation starts the stove (after the minimum off time).
+    with patch("custom_components.rika_regulator.regulator.COMMAND_DELAY_S", 0):
+        await hass.services.async_call(
+            "switch", "turn_on", {"entity_id": "switch.rika_regulator_on_off"},
+            blocking=True,
+        )
+        await hass.async_block_till_done()
+        reg.memory = replace(reg.memory, last_stop=0.0)
+        await reg.async_evaluate()
+        await hass.async_block_till_done()
+    assert [c.data["hvac_mode"] for c in set_hvac] == ["off", "heat"]
+    assert [c.data["value"] for c in set_numbers] == [100]
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_main_switch_on_without_regulation_uses_stove_comfort(hass: HomeAssistant) -> None:
+    set_stove(hass, room=19.0)
+    entry = await setup_entry(hass)
+    reg = entry.runtime_data
+    assert reg.pilot is False
+    reg.enabled = False
+    set_hvac = async_mock_service(hass, "climate", "set_hvac_mode")
+    set_preset = async_mock_service(hass, "climate", "set_preset_mode")
+    set_temp = async_mock_service(hass, "climate", "set_temperature")
+    with patch("custom_components.rika_regulator.regulator.COMMAND_DELAY_S", 0):
+        await reg.async_set_enabled(True)
+        await hass.async_block_till_done()
+    assert [c.data["temperature"] for c in set_temp] == [21.0]
+    assert [c.data["preset_mode"] for c in set_preset] == ["comfort"]
+    assert [c.data["hvac_mode"] for c in set_hvac] == ["heat"]
+    assert await hass.config_entries.async_unload(entry.entry_id)

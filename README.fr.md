@@ -43,6 +43,11 @@ moins de granulés.
    choisissez le poêle, vérifiez les entités pré-remplies, puis activez l'interrupteur
    **Régulation**.
 
+L'interrupteur **Marche** est l'arrêt général : coupé, le poêle est éteint et plus rien ne
+le rallume (planning, démarrage anticipé, boost) jusqu'à ce qu'on le remette sur Marche.
+Un allumage depuis l'application FireNet reste possible. À ne pas confondre avec
+**Régulation** coupée, qui rend la main au thermostat Confort du poêle.
+
 ## Planning Confort
 
 L'intégration a un **planning hebdomadaire intégré** : une ligne par jour avec les plages

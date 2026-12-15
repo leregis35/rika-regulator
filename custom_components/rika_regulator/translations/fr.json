@@ -82,6 +82,9 @@
       }
     },
     "switch": {
+      "stove_on": {
+        "name": "Marche"
+      },
       "regulation": {
         "name": "Régulation"
       },
@@ -179,6 +182,7 @@
       "regulation_state": {
         "name": "État de la régulation",
         "state": {
+          "stopped": "Arrêt général",
           "disabled": "Régulation désactivée",
           "firenet_priority": "Priorité FireNet",
           "ignition": "Allumage",

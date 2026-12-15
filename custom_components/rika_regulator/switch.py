@@ -1,4 +1,4 @@
-"""Switches of RIKA Regulator: regulation, FireNet priority, boost."""
+"""Switches of RIKA Regulator: main on/off, regulation, FireNet priority, boost."""
 
 from __future__ import annotations
 
@@ -25,6 +25,12 @@ class SwitchSpec:
 
 
 SWITCHES = (
+    SwitchSpec(
+        "stove_on",
+        "mdi:power",
+        lambda r: r.enabled,
+        lambda r, v: r.async_set_enabled(v),
+    ),
     SwitchSpec(
         "regulation",
         "mdi:robot",

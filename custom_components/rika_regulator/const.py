@@ -47,6 +47,7 @@ SUGGEST_STATUS_SUFFIX = "stove_status"
 SUGGEST_ROOM_TEMP_SUFFIX = "room_temperature"
 
 # Regulation states (sensor, enum)
+STATE_STOPPED = "stopped"
 STATE_DISABLED = "disabled"
 STATE_FIRENET = "firenet_priority"
 STATE_IGNITION = "ignition"
@@ -57,6 +58,7 @@ STATE_WAITING = "waiting"
 STATE_STOVE_OTHER = "stove_other"
 STATE_STOVE_UNAVAILABLE = "unavailable"
 REGULATION_STATES = [
+    STATE_STOPPED,
     STATE_DISABLED,
     STATE_FIRENET,
     STATE_IGNITION,

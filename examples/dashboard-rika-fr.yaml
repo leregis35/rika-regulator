@@ -554,6 +554,9 @@ views:
               - entity: sensor.rika_regulator_temperature_rate
                 name: Vitesse de variation
                 icon: mdi:trending-up
+              - entity: switch.rika_regulator_on_off
+                name: Marche (arrêt général)
+                icon: mdi:power
               - entity: switch.rika_regulator_regulation
                 name: Régulation
                 icon: mdi:robot

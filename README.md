@@ -127,6 +127,7 @@ even before you enable it.
 
 | Entity | Role |
 |---|---|
+| `switch` On/Off | Main switch: off = stove switched off and everything stopped (schedule, anticipated start, boost); a start from the FireNet app is left alone |
 | `switch` Regulation | Enables the regulation (off = stove back to its own Comfort thermostat) |
 | `switch` FireNet priority | On while a FireNet/stove change is respected; turn off to give control back to HA |
 | `switch` Learned early stop | Stops earlier by the learned rise after a stop (on by default) |

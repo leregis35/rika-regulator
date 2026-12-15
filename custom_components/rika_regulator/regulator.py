@@ -56,6 +56,7 @@ from .const import (
     SIGNAL_UPDATE,
     STATE_CLEANING,
     STATE_DISABLED,
+    STATE_STOPPED,
     STATE_FIRENET,
     STATE_HEATING,
     STATE_IGNITION,
@@ -143,6 +144,7 @@ class RikaRegulator:
 
         # Persisted state
         self.pilot = False
+        self.enabled = True  # main on/off switch: off = stove off, no schedule
         self.firenet = False
         self.firenet_since = 0.0
         self.boost_until = 0.0
@@ -191,6 +193,7 @@ class RikaRegulator:
         """Restore the persisted state."""
         data = await self._store.async_load() or {}
         self.pilot = bool(data.get("pilot", False))
+        self.enabled = bool(data.get("enabled", True))
         self.firenet = bool(data.get("firenet", False))
         self.firenet_since = float(data.get("firenet_since", 0.0))
         self.boost_until = float(data.get("boost_until", 0.0))
@@ -268,6 +271,7 @@ class RikaRegulator:
     def _as_dict(self) -> dict[str, Any]:
         return {
             "pilot": self.pilot,
+            "enabled": self.enabled,
             "firenet": self.firenet,
             "firenet_since": self.firenet_since,
             "boost_until": self.boost_until,
@@ -641,7 +645,7 @@ class RikaRegulator:
                 if self.learned_stop_enabled
                 else 0.0
             )
-            if self.pilot and not self.firenet:
+            if self.enabled and self.pilot and not self.firenet:
                 decision = logic.decide(
                     replace(self._inputs(now), stop_offset=self.applied_stop_offset),
                     self.memory,
@@ -785,6 +789,62 @@ class RikaRegulator:
         elif not enabled:
             await self.async_release_firenet()
 
+    async def async_set_enabled(self, enabled: bool) -> None:
+        """Main on/off switch.
+
+        Off: the stove is switched off and Home Assistant does nothing more
+        (no schedule, no anticipated start, no boost) until it is switched on.
+        A start from the FireNet app or the stove panel is left alone.
+        On: the regulation (or the stove's own Comfort thermostat when the
+        regulation is disabled) takes over again."""
+        if enabled == self.enabled:
+            return
+        self.enabled = enabled
+        now = time.time()
+        if not enabled:
+            self.boost_until = 0.0
+            self.preheating = False
+            self._preheat_until = 0.0
+            if self.firenet:
+                self._release_firenet_now(now)
+            if self._state(self.climate_id) not in (None, "off"):
+                await self._execute([(logic.CMD_HVAC, "off")])
+            self.memory = replace(self.memory, last_stop=now)
+        elif self.pilot:
+            self.memory = logic.resync(self._inputs(now), self.memory)
+        else:
+            await self._start_stove_comfort()
+        self._save()
+        await self.async_evaluate()
+
+    async def _start_stove_comfort(self) -> None:
+        """Regulation disabled: switch the stove on with its own Comfort
+        thermostat at the current setpoint."""
+        if self.setpoint is None:
+            return
+        step = _float(self._attr(self.climate_id, "target_temp_step")) or 1.0
+        target = round(round(self.setpoint / step) * step, 1)
+        for index, (service, data) in enumerate(
+            (
+                ("set_temperature", {"temperature": target}),
+                ("set_preset_mode", {"preset_mode": "comfort"}),
+                ("set_hvac_mode", {"hvac_mode": "heat"}),
+            )
+        ):
+            if index:
+                await asyncio.sleep(COMMAND_DELAY_S)
+            try:
+                await self.hass.services.async_call(
+                    "climate",
+                    service,
+                    {ATTR_ENTITY_ID: self.climate_id, **data},
+                    blocking=True,
+                    context=self._context,
+                )
+            except (HomeAssistantError, ValueError) as err:
+                _LOGGER.warning("Could not switch the stove on (%s): %s", service, err)
+                return
+
     async def async_set_boost(self, enabled: bool) -> None:
         """Boost: 100 % for the configured duration."""
         self.boost_until = (
@@ -836,6 +896,8 @@ class RikaRegulator:
     def regulation_state(self) -> str:
         """Summary state for the dashboard."""
         status = self.status
+        if not self.enabled:
+            return STATE_STOPPED
         if not self.pilot:
             return STATE_DISABLED
         if self.firenet:

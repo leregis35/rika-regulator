@@ -82,6 +82,9 @@
       }
     },
     "switch": {
+      "stove_on": {
+        "name": "On/Off"
+      },
       "regulation": {
         "name": "Regulation"
       },
@@ -179,6 +182,7 @@
       "regulation_state": {
         "name": "Regulation state",
         "state": {
+          "stopped": "Stopped (main switch off)",
           "disabled": "Regulation disabled",
           "firenet_priority": "FireNet priority",
           "ignition": "Ignition",
