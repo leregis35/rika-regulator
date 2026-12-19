@@ -15,6 +15,17 @@ RIKA Regulator turns Home Assistant into the thermostat and **modulates the
 power** so the room reaches the setpoint gently and stays there, with fewer
 start/stop cycles and less pellet consumption.
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/leregis35/rika-regulator/main/docs/screenshots/main.png" width="260" alt="Main view">
+  <img src="https://raw.githubusercontent.com/leregis35/rika-regulator/main/docs/screenshots/curves.png" width="260" alt="Temperature and power curves">
+  <img src="https://raw.githubusercontent.com/leregis35/rika-regulator/main/docs/screenshots/regulation.png" width="260" alt="Regulation">
+</p>
+<p align="center">
+  <img src="https://raw.githubusercontent.com/leregis35/rika-regulator/main/docs/screenshots/pellets.png" width="260" alt="Pellets and outdoor temperature">
+  <img src="https://raw.githubusercontent.com/leregis35/rika-regulator/main/docs/screenshots/settings.png" width="260" alt="Settings">
+</p>
+<p align="center"><sub>The full dashboard from the examples folder (French labels shown; English and German versions included).</sub></p>
+
 ## Features
 
 - **Manual mode driven by Home Assistant**: the power sent by HA is really applied.

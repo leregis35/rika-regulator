@@ -10,6 +10,17 @@ Im Komfortmodus arbeitet ein RIKA-Ofen als einfacher Ein/Aus-Thermostat: Er star
 RIKA Regulator macht Home Assistant zum Thermostat und **moduliert die Leistung**, um den
 Sollwert sanft zu erreichen und zu halten – mit weniger Ein/Aus-Zyklen und weniger Pellets.
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/leregis35/rika-regulator/main/docs/screenshots/main.png" width="260" alt="Hauptansicht">
+  <img src="https://raw.githubusercontent.com/leregis35/rika-regulator/main/docs/screenshots/curves.png" width="260" alt="Temperatur- und Leistungskurven">
+  <img src="https://raw.githubusercontent.com/leregis35/rika-regulator/main/docs/screenshots/regulation.png" width="260" alt="Regelung">
+</p>
+<p align="center">
+  <img src="https://raw.githubusercontent.com/leregis35/rika-regulator/main/docs/screenshots/pellets.png" width="260" alt="Pellets und Außentemperatur">
+  <img src="https://raw.githubusercontent.com/leregis35/rika-regulator/main/docs/screenshots/settings.png" width="260" alt="Einstellungen">
+</p>
+<p align="center"><sub>Das komplette Dashboard aus dem Ordner examples (hier mit französischen Beschriftungen; deutsche und englische Version enthalten).</sub></p>
+
 ## Funktionen
 
 - **Von HA gesteuerter manueller Modus**: Die gesendete Leistung wird tatsächlich angewendet.

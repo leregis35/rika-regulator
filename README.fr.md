@@ -11,6 +11,17 @@ RIKA Regulator fait de Home Assistant le thermostat et **module la puissance** p
 atteindre la consigne en douceur et la tenir, avec moins de cycles marche/arrêt et
 moins de granulés.
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/leregis35/rika-regulator/main/docs/screenshots/main.png" width="260" alt="Vue principale">
+  <img src="https://raw.githubusercontent.com/leregis35/rika-regulator/main/docs/screenshots/curves.png" width="260" alt="Courbes de température et de puissance">
+  <img src="https://raw.githubusercontent.com/leregis35/rika-regulator/main/docs/screenshots/regulation.png" width="260" alt="Régulation">
+</p>
+<p align="center">
+  <img src="https://raw.githubusercontent.com/leregis35/rika-regulator/main/docs/screenshots/pellets.png" width="260" alt="Granulés et température extérieure">
+  <img src="https://raw.githubusercontent.com/leregis35/rika-regulator/main/docs/screenshots/settings.png" width="260" alt="Réglages">
+</p>
+<p align="center"><sub>Le tableau de bord complet du dossier examples (aussi en anglais et en allemand).</sub></p>
+
 ## Fonctions
 
 - **Mode manuel piloté par HA** : la puissance envoyée est réellement appliquée.
