@@ -1,0 +1,35 @@
+# Changelog
+
+## 0.3.5
+- Main **On/Off** switch: off switches the stove off and stops everything (schedule,
+  anticipated start, boost) until it is switched on again. A start from the FireNet app
+  is left alone.
+- Brand icon shipped with the integration (Home Assistant 2026.3+).
+
+## 0.3.4
+- Schedule helper: each block may carry a `mode` value. Blocks without `mode`, or with
+  `mode: comfort` / `confort`, are comfort periods; any other value counts as eco.
+
+## 0.3.3
+- A command the stove did not apply (cloud hiccup) is sent again every 3 minutes instead
+  of being taken for a FireNet change, which paused the regulation for up to 3 hours.
+
+## 0.3.2
+- Setpoints adjustable by 0.1 °C.
+
+## 0.3.1
+- More reliable learning of the heating rate (rise measured from the first +0.2 °C to the
+  setpoint, outdoor-temperature fit only when physically consistent).
+- Learned early stop: the stove stops before the high threshold by the temperature rise
+  observed after previous stops.
+
+## 0.3.0
+- Learning of the heating rate and anticipated start: the stove starts early enough to
+  reach the comfort setpoint at the beginning of the comfort period.
+
+## 0.2.0
+- Built-in weekly comfort schedule, or any `schedule` helper.
+
+## 0.1.0
+- First version: stove driven in manual mode with a modulated power curve, FireNet
+  priority, comfort / eco / remote work / away modes, boost.
