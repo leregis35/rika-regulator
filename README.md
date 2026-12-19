@@ -199,7 +199,7 @@ anticipation, band and hysteresis.
 - [`examples/dashboard.yaml`](examples/dashboard.yaml): a simple dashboard with
   built-in cards only.
 - [`examples/dashboard-rika-fr.yaml`](examples/dashboard-rika-fr.yaml): the full
-  dark dashboard with orange flames (French labels): thermostat card, mode
+  dark dashboard with orange flames (French labels): main On/Off button, thermostat card, mode
   buttons, setpoints with +/−, planning, pellet and temperature charts,
   power curves, technical state and settings. Requires the HACS frontend cards
   `button-card`, `card-mod`, `layout-card`, `apexcharts-card` and `browser_mod`.

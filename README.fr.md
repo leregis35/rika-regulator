@@ -114,7 +114,7 @@ Toute la courbe de puissance se règle depuis la page de l'appareil, partie Conf
 ## Tableau de bord
 
 [`examples/dashboard-rika-fr.yaml`](examples/dashboard-rika-fr.yaml) : le tableau de bord
-complet, noir aux flammes orange (carte thermostat, boutons de mode, consignes avec +/−,
+complet, noir aux flammes orange (bouton Marche / arrêt général, carte thermostat, boutons de mode, consignes avec +/−,
 planning, graphiques granulés et températures, courbes de puissance, état technique,
 réglages). Cartes HACS nécessaires : `button-card`, `card-mod`, `layout-card`,
 `apexcharts-card` et `browser_mod`. Remplacez `my_stove` par le nom de votre poêle et

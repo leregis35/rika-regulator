@@ -1,5 +1,5 @@
 # RIKA Regulator - tableau de bord complet (thème noir et flammes)
-# Cartes HACS nécessaires : button-card, card-mod, layout-card, apexcharts-card, browser_mod.
+# Cartes nécessaires (Marketplace) : button-card, card-mod, layout-card, apexcharts-card, browser_mod.
 # 1. Remplacez « my_stove » par le nom de votre poêle (ex. climate.my_stove).
 # 2. Remplacez sensor.outdoor_temperature par votre sonde extérieure.
 # 3. Fond d'écran : copiez examples/rika_background.png dans /config/www/rika_background.png ;
@@ -15,10 +15,10 @@ views:
     theme: dark
     background: >-
       center / cover no-repeat fixed url('/local/rika_background.png'),
-      radial-gradient(ellipse at 50% 115%, rgba(255,110,0,.55) 0%, rgba(170,45,0,.28) 28%, transparent 58%) fixed,
-      radial-gradient(ellipse at 12% 105%, rgba(255,150,20,.35) 0%, transparent 40%) fixed,
-      radial-gradient(ellipse at 88% 105%, rgba(255,90,0,.35) 0%, transparent 42%) fixed,
-      #050505
+      radial-gradient(ellipse at 50% 115%, rgba(255,110,0,.55) 0%,
+      rgba(170,45,0,.28) 28%, transparent 58%) fixed, radial-gradient(ellipse at 12%
+      105%, rgba(255,150,20,.35) 0%, transparent 40%) fixed, radial-gradient(ellipse
+      at 88% 105%, rgba(255,90,0,.35) 0%, transparent 42%) fixed, #050505
     cards:
       - type: custom:layout-card
         layout_type: custom:grid-layout
@@ -26,31 +26,94 @@ views:
           grid-template-columns: minmax(0, 567px)
           grid-template-areas: >-
             "banner" "thermostat" "planning" "targets" "modes" "pelletsday"
-            "pelletsweek" "tempday" "tempweek" "tempgraph" "powergraph"
-            "technical" "regulation" "advanced"
+            "pelletsweek" "tempday" "tempweek" "tempgraph" "powergraph" "technical"
+            "regulation" "advanced"
           justify-content: center
           align-content: start
           grid-column-gap: 0px
           grid-row-gap: 9px
         cards:
-          - type: markdown
+          - type: custom:layout-card
             view_layout:
               grid-area: banner
-            content: >-
-              <div
-              style="height:54px;display:flex;align-items:center;gap:9px;padding:0
-              12px;border-radius:12px;background:linear-gradient(100deg,#050505
-              0%,#17100b 58%,#a83b00 100%);border:1px solid #3b3b3b;box-shadow:0
-              4px 18px #0008;color:#fff;overflow:hidden;">
-
-              <ha-icon icon="mdi:fire" style="color:#ff7900;--mdc-icon-size:30px;"></ha-icon><span style="font-size:18px;font-weight:900;letter-spacing:.5px;">RIKA Regulator</span><span style="font-size:22px;color:#ff7900;">|</span><span
-              style="font-size:16px;font-weight:750;white-space:nowrap;">Poêle
-              RIKA</span><span
-              style="margin-left:auto;font-size:8px;letter-spacing:1px;color:#ff9a38;white-space:nowrap;">PILOTAGE</span></div>
-            card_mod:
-              style: >-
-                ha-card
-                {background:transparent;border:0;box-shadow:none;padding:0;}
+            layout_type: custom:grid-layout
+            layout:
+              grid-template-columns: minmax(0, 1fr) 190px
+              grid-column-gap: 9px
+              align-items: center
+              place-items: center stretch
+              margin: 0
+              padding: 0
+            cards:
+              - type: markdown
+                content: >-
+                  <div style="display:flex;align-items:center;gap:8px;margin-left:12px;color:#fff;">
+                  <ha-icon icon="mdi:fire" style="color:#ff7900;--mdc-icon-size:30px;"></ha-icon>
+                  <span style="font-size:18px;font-weight:900;letter-spacing:.5px;">RIKA Regulator</span></div>
+                card_mod:
+                  style: |
+                    ha-card {background:transparent;border:0;box-shadow:none;padding:0;height:54px;display:flex;align-items:center;}
+                    ha-markdown {padding:0 !important;}
+              - type: custom:button-card
+                entity: switch.rika_regulator_on_off
+                icon: mdi:power
+                show_state: false
+                show_label: true
+                name: |-
+                  [[[ return entity.state === 'on' ? 'EN MARCHE' : 'ARRÊT GÉNÉRAL'; ]]]
+                label: |-
+                  [[[ return entity.state === 'on' ? 'appuyer pour tout couper' : 'appuyer pour relancer'; ]]]
+                tap_action:
+                  action: toggle
+                  confirmation:
+                    text: >-
+                      Allumer ou éteindre le poêle ? À l'arrêt, toute la
+                      programmation est coupée (planning, démarrage anticipé, boost).
+                hold_action:
+                  action: more-info
+                state:
+                  - value: 'on'
+                    styles:
+                      card:
+                        - border: 1px solid #65e85b
+                        - background: linear-gradient(145deg,#0f1f0c,#050505)
+                        - box-shadow: 0 0 10px rgba(75,255,50,.2)
+                      icon:
+                        - color: '#65e85b'
+                      label:
+                        - color: '#8dff79'
+                  - value: 'off'
+                    styles:
+                      card:
+                        - border: 2px solid #ff3b30
+                        - background: linear-gradient(145deg,#2a0806,#050505)
+                        - box-shadow: 0 0 12px rgba(255,59,48,.35)
+                      icon:
+                        - color: '#ff3b30'
+                      label:
+                        - color: '#ff8a80'
+                styles:
+                  card:
+                    - height: 54px
+                    - border-radius: 14px
+                    - color: '#fff'
+                    - padding: 6px 10px
+                  grid:
+                    - grid-template-areas: '"i n" "i l"'
+                    - grid-template-columns: 36px 1fr
+                    - grid-template-rows: min-content min-content
+                    - column-gap: 6px
+                  icon:
+                    - width: 28px
+                  name:
+                    - justify-self: start
+                    - font-size: 14px
+                    - font-weight: '900'
+                    - letter-spacing: .4px
+                  label:
+                    - justify-self: start
+                    - font-size: 10px
+                    - white-space: nowrap
           - type: vertical-stack
             view_layout:
               grid-area: thermostat
@@ -63,6 +126,7 @@ views:
                 triggers_update:
                   - sensor.rika_regulator_active_setpoint
                   - switch.rika_regulator_firenet_priority
+                  - switch.rika_regulator_on_off
                 label: |-
                   [[[
                     const current = entity.attributes.current_temperature;
@@ -78,6 +142,7 @@ views:
                     else if (hvac === 'heat') mode = 'MANUEL';
 
                     if (states['switch.rika_regulator_firenet_priority']?.state === 'on') mode = 'FIRENET · ' + mode;
+                    if (states['switch.rika_regulator_on_off']?.state === 'off') mode = 'ARRÊT GÉNÉRAL';
                     const targetText = Number.isFinite(target) ? target.toFixed(1).replace('.', ',') : '—';
                     const tempLine = `${current ?? '—'} °C · Consigne ${targetText} °C`;
                     return `${tempLine}<br><span style="display:inline-block;margin-top:7px;padding:4px 12px;border:1px solid #65e85b;border-radius:20px;background:rgba(35,95,25,.28);color:#8dff79;font-size:13px;font-weight:900;letter-spacing:.3px;">MODE RIKA : ${mode}</span>`;
@@ -172,22 +237,31 @@ views:
                                     - height: 84px
                                     - border-radius: 14px
                                     - border: >-
-                                        [[[ return ((entity.state === 'off' && states['switch.rika_regulator_regulation']?.state === 'on' && states['switch.rika_regulator_firenet_priority']?.state !== 'on') ||
-                                        (entity.state === 'heat' && String(entity.attributes.preset_mode ||
+                                        [[[ return ((entity.state === 'off' &&
+                                        states['switch.rika_regulator_regulation']?.state
+                                        === 'on' &&
+                                        states['switch.rika_regulator_firenet_priority']?.state
+                                        !== 'on') || (entity.state === 'heat' &&
+                                        String(entity.attributes.preset_mode ||
                                         '').toLowerCase() !== 'comfort')) ? '2px
-                                        solid #65ef42' : '1px solid #454545';
-                                        ]]]
+                                        solid #65ef42' : '1px solid #454545'; ]]]
                                     - background: >-
-                                        [[[ return ((entity.state === 'off' && states['switch.rika_regulator_regulation']?.state === 'on' && states['switch.rika_regulator_firenet_priority']?.state !== 'on') ||
-                                        (entity.state === 'heat' && String(entity.attributes.preset_mode ||
+                                        [[[ return ((entity.state === 'off' &&
+                                        states['switch.rika_regulator_regulation']?.state
+                                        === 'on' &&
+                                        states['switch.rika_regulator_firenet_priority']?.state
+                                        !== 'on') || (entity.state === 'heat' &&
+                                        String(entity.attributes.preset_mode ||
                                         '').toLowerCase() !== 'comfort')) ?
-                                        'linear-gradient(145deg,#244b25,#0b1b0d)'
-                                        :
-                                        'linear-gradient(145deg,#111,#050505)';
-                                        ]]]
+                                        'linear-gradient(145deg,#244b25,#0b1b0d)' :
+                                        'linear-gradient(145deg,#111,#050505)'; ]]]
                                     - box-shadow: >-
-                                        [[[ return ((entity.state === 'off' && states['switch.rika_regulator_regulation']?.state === 'on' && states['switch.rika_regulator_firenet_priority']?.state !== 'on') ||
-                                        (entity.state === 'heat' && String(entity.attributes.preset_mode ||
+                                        [[[ return ((entity.state === 'off' &&
+                                        states['switch.rika_regulator_regulation']?.state
+                                        === 'on' &&
+                                        states['switch.rika_regulator_firenet_priority']?.state
+                                        !== 'on') || (entity.state === 'heat' &&
+                                        String(entity.attributes.preset_mode ||
                                         '').toLowerCase() !== 'comfort')) ? '0 0
                                         12px rgba(75,255,50,.25)' : 'none'; ]]]
                                     - color: '#fff'
@@ -199,8 +273,12 @@ views:
                                   icon:
                                     - width: 27px
                                     - color: >-
-                                        [[[ return ((entity.state === 'off' && states['switch.rika_regulator_regulation']?.state === 'on' && states['switch.rika_regulator_firenet_priority']?.state !== 'on') ||
-                                        (entity.state === 'heat' && String(entity.attributes.preset_mode ||
+                                        [[[ return ((entity.state === 'off' &&
+                                        states['switch.rika_regulator_regulation']?.state
+                                        === 'on' &&
+                                        states['switch.rika_regulator_firenet_priority']?.state
+                                        !== 'on') || (entity.state === 'heat' &&
+                                        String(entity.attributes.preset_mode ||
                                         '').toLowerCase() !== 'comfort')) ?
                                         '#8dff79' : '#ff8500'; ]]]
                                   name:
@@ -221,19 +299,15 @@ views:
                                     - height: 84px
                                     - border-radius: 14px
                                     - border: >-
-                                        [[[ return entity.state === 'auto' ?
-                                        '2px solid #65ef42' : '1px solid
-                                        #454545'; ]]]
+                                        [[[ return entity.state === 'auto' ? '2px
+                                        solid #65ef42' : '1px solid #454545'; ]]]
                                     - background: >-
                                         [[[ return entity.state === 'auto' ?
-                                        'linear-gradient(145deg,#244b25,#0b1b0d)'
-                                        :
-                                        'linear-gradient(145deg,#111,#050505)';
-                                        ]]]
+                                        'linear-gradient(145deg,#244b25,#0b1b0d)' :
+                                        'linear-gradient(145deg,#111,#050505)'; ]]]
                                     - box-shadow: >-
-                                        [[[ return entity.state === 'auto' ? '0
-                                        0 12px rgba(75,255,50,.25)' : 'none';
-                                        ]]]
+                                        [[[ return entity.state === 'auto' ? '0 0
+                                        12px rgba(75,255,50,.25)' : 'none'; ]]]
                                     - color: '#fff'
                                     - padding: 8px 4px
                                   grid:
@@ -265,24 +339,27 @@ views:
                                     - height: 84px
                                     - border-radius: 14px
                                     - border: >-
-                                        [[[ return
-                                        ((entity.state !== 'off' || states['switch.rika_regulator_firenet_priority']?.state === 'on') && String(entity.attributes.preset_mode ||
+                                        [[[ return ((entity.state !== 'off' ||
+                                        states['switch.rika_regulator_firenet_priority']?.state
+                                        === 'on') &&
+                                        String(entity.attributes.preset_mode ||
                                         '').toLowerCase() === 'comfort') ? '2px
-                                        solid #65ef42' : '1px solid #454545';
-                                        ]]]
+                                        solid #65ef42' : '1px solid #454545'; ]]]
                                     - background: >-
-                                        [[[ return
-                                        ((entity.state !== 'off' || states['switch.rika_regulator_firenet_priority']?.state === 'on') && String(entity.attributes.preset_mode ||
+                                        [[[ return ((entity.state !== 'off' ||
+                                        states['switch.rika_regulator_firenet_priority']?.state
+                                        === 'on') &&
+                                        String(entity.attributes.preset_mode ||
                                         '').toLowerCase() === 'comfort') ?
-                                        'linear-gradient(145deg,#244b25,#0b1b0d)'
-                                        :
-                                        'linear-gradient(145deg,#111,#050505)';
-                                        ]]]
+                                        'linear-gradient(145deg,#244b25,#0b1b0d)' :
+                                        'linear-gradient(145deg,#111,#050505)'; ]]]
                                     - box-shadow: >-
-                                        [[[ return
-                                        ((entity.state !== 'off' || states['switch.rika_regulator_firenet_priority']?.state === 'on') && String(entity.attributes.preset_mode ||
-                                        '').toLowerCase() === 'comfort') ? '0 0
-                                        12px rgba(75,255,50,.25)' : 'none'; ]]]
+                                        [[[ return ((entity.state !== 'off' ||
+                                        states['switch.rika_regulator_firenet_priority']?.state
+                                        === 'on') &&
+                                        String(entity.attributes.preset_mode ||
+                                        '').toLowerCase() === 'comfort') ? '0 0 12px
+                                        rgba(75,255,50,.25)' : 'none'; ]]]
                                     - color: '#fff'
                                     - padding: 8px 4px
                                   grid:
@@ -292,19 +369,21 @@ views:
                                   icon:
                                     - width: 27px
                                     - color: >-
-                                        [[[ return
-                                        ((entity.state !== 'off' || states['switch.rika_regulator_firenet_priority']?.state === 'on') && String(entity.attributes.preset_mode ||
-                                        '').toLowerCase() === 'comfort') ?
-                                        '#8dff79' : '#ff8500'; ]]]
+                                        [[[ return ((entity.state !== 'off' ||
+                                        states['switch.rika_regulator_firenet_priority']?.state
+                                        === 'on') &&
+                                        String(entity.attributes.preset_mode ||
+                                        '').toLowerCase() === 'comfort') ? '#8dff79'
+                                        : '#ff8500'; ]]]
                                   name:
                                     - font-size: 13px
                                     - font-weight: '900'
                                     - color: '#fff'
                           - type: markdown
                             content: >-
-                              La sélection verte reflète le mode remonté par
-                              Home Assistant. La commande est envoyée à l'entité
-                              RIKA `climate.my_stove`.
+                              La sélection verte reflète le mode remonté par Home
+                              Assistant. La commande est envoyée à l'entité RIKA
+                              `climate.my_stove`.
                 hold_action:
                   action: more-info
                 double_tap_action:
@@ -342,12 +421,11 @@ views:
                             'linear-gradient(145deg,#244b25,#0b1b0d)' :
                             'linear-gradient(145deg,#111,#050505)'; ]]]
                         - box-shadow: >-
-                            [[[ return entity.state === 'auto' ? '0 0 0 2px
-                            #65ef42 inset, 0 0 12px rgba(75,255,50,.22)' :
-                            'none'; ]]]
+                            [[[ return entity.state === 'auto' ? '0 0 0 2px #65ef42
+                            inset, 0 0 12px rgba(75,255,50,.22)' : 'none'; ]]]
                         - border: >-
-                            [[[ return entity.state === 'auto' ? '1px solid
-                            #65ef42' : '1px solid #454545'; ]]]
+                            [[[ return entity.state === 'auto' ? '1px solid #65ef42'
+                            : '1px solid #454545'; ]]]
                         - padding: 8px 4px
                         - color: '#fff'
                       grid:
@@ -403,21 +481,33 @@ views:
                         - border: '1px solid #454545'
                         - border-radius: 14px
                         - background: >-
-                            [[[ return ((entity.state === 'off' && states['switch.rika_regulator_regulation']?.state === 'on' && states['switch.rika_regulator_firenet_priority']?.state !== 'on') ||
-                            (entity.state === 'heat' && String(entity.attributes.preset_mode ||
+                            [[[ return ((entity.state === 'off' &&
+                            states['switch.rika_regulator_regulation']?.state
+                            === 'on' &&
+                            states['switch.rika_regulator_firenet_priority']?.state
+                            !== 'on') || (entity.state === 'heat' &&
+                            String(entity.attributes.preset_mode ||
                             '').toLowerCase() !== 'comfort')) ?
                             'linear-gradient(145deg,#244b25,#0b1b0d)' :
                             'linear-gradient(145deg,#111,#050505)'; ]]]
                         - box-shadow: >-
-                            [[[ return ((entity.state === 'off' && states['switch.rika_regulator_regulation']?.state === 'on' && states['switch.rika_regulator_firenet_priority']?.state !== 'on') ||
-                            (entity.state === 'heat' && String(entity.attributes.preset_mode ||
+                            [[[ return ((entity.state === 'off' &&
+                            states['switch.rika_regulator_regulation']?.state
+                            === 'on' &&
+                            states['switch.rika_regulator_firenet_priority']?.state
+                            !== 'on') || (entity.state === 'heat' &&
+                            String(entity.attributes.preset_mode ||
                             '').toLowerCase() !== 'comfort')) ? '0 0 0 2px #65ef42
                             inset, 0 0 12px rgba(75,255,50,.22)' : 'none'; ]]]
                         - border: >-
-                            [[[ return ((entity.state === 'off' && states['switch.rika_regulator_regulation']?.state === 'on' && states['switch.rika_regulator_firenet_priority']?.state !== 'on') ||
-                            (entity.state === 'heat' && String(entity.attributes.preset_mode ||
-                            '').toLowerCase() !== 'comfort')) ? '1px solid
-                            #65ef42' : '1px solid #454545'; ]]]
+                            [[[ return ((entity.state === 'off' &&
+                            states['switch.rika_regulator_regulation']?.state
+                            === 'on' &&
+                            states['switch.rika_regulator_firenet_priority']?.state
+                            !== 'on') || (entity.state === 'heat' &&
+                            String(entity.attributes.preset_mode ||
+                            '').toLowerCase() !== 'comfort')) ? '1px solid #65ef42'
+                            : '1px solid #454545'; ]]]
                         - padding: 8px 4px
                         - color: '#fff'
                       grid:
@@ -427,8 +517,12 @@ views:
                       icon:
                         - width: 25px
                         - color: >-
-                            [[[ return ((entity.state === 'off' && states['switch.rika_regulator_regulation']?.state === 'on' && states['switch.rika_regulator_firenet_priority']?.state !== 'on') ||
-                            (entity.state === 'heat' && String(entity.attributes.preset_mode ||
+                            [[[ return ((entity.state === 'off' &&
+                            states['switch.rika_regulator_regulation']?.state
+                            === 'on' &&
+                            states['switch.rika_regulator_firenet_priority']?.state
+                            !== 'on') || (entity.state === 'heat' &&
+                            String(entity.attributes.preset_mode ||
                             '').toLowerCase() !== 'comfort')) ? '#8dff79' :
                             '#ff8500'; ]]]
                         - justify-self: center
@@ -472,18 +566,24 @@ views:
                         - border: '1px solid #454545'
                         - border-radius: 14px
                         - background: >-
-                            [[[ return ((entity.state !== 'off' || states['switch.rika_regulator_firenet_priority']?.state === 'on') && String(entity.attributes.preset_mode ||
+                            [[[ return ((entity.state !== 'off' ||
+                            states['switch.rika_regulator_firenet_priority']?.state
+                            === 'on') && String(entity.attributes.preset_mode ||
                             '').toLowerCase() === 'comfort') ?
                             'linear-gradient(145deg,#244b25,#0b1b0d)' :
                             'linear-gradient(145deg,#111,#050505)'; ]]]
                         - box-shadow: >-
-                            [[[ return ((entity.state !== 'off' || states['switch.rika_regulator_firenet_priority']?.state === 'on') && String(entity.attributes.preset_mode ||
+                            [[[ return ((entity.state !== 'off' ||
+                            states['switch.rika_regulator_firenet_priority']?.state
+                            === 'on') && String(entity.attributes.preset_mode ||
                             '').toLowerCase() === 'comfort') ? '0 0 0 2px #65ef42
                             inset, 0 0 12px rgba(75,255,50,.22)' : 'none'; ]]]
                         - border: >-
-                            [[[ return ((entity.state !== 'off' || states['switch.rika_regulator_firenet_priority']?.state === 'on') && String(entity.attributes.preset_mode ||
-                            '').toLowerCase() === 'comfort') ? '1px solid
-                            #65ef42' : '1px solid #454545'; ]]]
+                            [[[ return ((entity.state !== 'off' ||
+                            states['switch.rika_regulator_firenet_priority']?.state
+                            === 'on') && String(entity.attributes.preset_mode ||
+                            '').toLowerCase() === 'comfort') ? '1px solid #65ef42' :
+                            '1px solid #454545'; ]]]
                         - padding: 8px 4px
                         - color: '#fff'
                       grid:
@@ -493,7 +593,9 @@ views:
                       icon:
                         - width: 25px
                         - color: >-
-                            [[[ return ((entity.state !== 'off' || states['switch.rika_regulator_firenet_priority']?.state === 'on') && String(entity.attributes.preset_mode ||
+                            [[[ return ((entity.state !== 'off' ||
+                            states['switch.rika_regulator_firenet_priority']?.state
+                            === 'on') && String(entity.attributes.preset_mode ||
                             '').toLowerCase() === 'comfort') ? '#8dff79' :
                             '#ff8500'; ]]]
                         - justify-self: center
@@ -533,9 +635,9 @@ views:
 
                 .card-header
                 {color:#fff!important;font-size:19px!important;font-weight:800!important;}
-                .card-content {padding-top:4px!important;}
-                hui-generic-entity-row {min-height:42px;border-bottom:1px solid
-                #303030;} ha-icon {color:#ff8500!important;}
+                .card-content {padding-top:4px!important;} hui-generic-entity-row
+                {min-height:42px;border-bottom:1px solid #303030;} ha-icon
+                {color:#ff8500!important;}
           - type: entities
             title: 🎛️  Régulation
             view_layout:
@@ -602,8 +704,10 @@ views:
                 show_state: false
                 tap_action:
                   action: javascript
-                  javascript: |
-                    [[[ hass.callService('select', 'select_option', {entity_id: entity.entity_id, option: entity.state === 'remote_work' ? 'auto' : 'remote_work'}); ]]]
+                  javascript: >
+                    [[[ hass.callService('select', 'select_option', {entity_id:
+                    entity.entity_id, option: entity.state === 'remote_work' ?
+                    'auto' : 'remote_work'}); ]]]
                 styles:
                   card:
                     - height: 88px
@@ -623,7 +727,10 @@ views:
                   - switch.rika_regulator_firenet_priority
                 state:
                   - operator: template
-                    value: "[[[ return entity.state === 'remote_work' && states['switch.rika_regulator_firenet_priority']?.state === 'on'; ]]]"
+                    value: >-
+                      [[[ return entity.state === 'remote_work' &&
+                      states['switch.rika_regulator_firenet_priority']?.state
+                      === 'on'; ]]]
                     styles:
                       card:
                         - border: '1px dashed #65ef42'
@@ -664,7 +771,10 @@ views:
                   - switch.rika_regulator_firenet_priority
                 state:
                   - operator: template
-                    value: "[[[ return entity.state === 'on' && states['switch.rika_regulator_firenet_priority']?.state === 'on'; ]]]"
+                    value: >-
+                      [[[ return entity.state === 'on' &&
+                      states['switch.rika_regulator_firenet_priority']?.state
+                      === 'on'; ]]]
                     styles:
                       card:
                         - border: '1px dashed #65ef42'
@@ -686,8 +796,10 @@ views:
                 show_state: false
                 tap_action:
                   action: javascript
-                  javascript: |
-                    [[[ hass.callService('select', 'select_option', {entity_id: entity.entity_id, option: entity.state === 'away' ? 'auto' : 'away'}); ]]]
+                  javascript: >
+                    [[[ hass.callService('select', 'select_option', {entity_id:
+                    entity.entity_id, option: entity.state === 'away' ? 'auto' :
+                    'away'}); ]]]
                 styles:
                   card:
                     - height: 88px
@@ -707,7 +819,10 @@ views:
                   - switch.rika_regulator_firenet_priority
                 state:
                   - operator: template
-                    value: "[[[ return entity.state === 'away' && states['switch.rika_regulator_firenet_priority']?.state === 'on'; ]]]"
+                    value: >-
+                      [[[ return entity.state === 'away' &&
+                      states['switch.rika_regulator_firenet_priority']?.state
+                      === 'on'; ]]]
                     styles:
                       card:
                         - border: '1px dashed #65ef42'
@@ -800,7 +915,12 @@ views:
                             target:
                               entity_id: number.rika_regulator_comfort_setpoint
                             data:
-                              value: "[[[ const s = states['number.rika_regulator_comfort_setpoint']; const v = Number(s.state) - Number(s.attributes.step || 0.5); return Math.round(Math.max(v, Number(s.attributes.min ?? v)) * 10) / 10; ]]]"
+                              value: >-
+                                [[[ const s =
+                                states['number.rika_regulator_comfort_setpoint'];
+                                const v = Number(s.state) - Number(s.attributes.step
+                                || 0.5); return Math.round(Math.max(v,
+                                Number(s.attributes.min ?? v)) * 10) / 10; ]]]
                           styles:
                             card:
                               - height: 42px
@@ -825,7 +945,12 @@ views:
                             target:
                               entity_id: number.rika_regulator_comfort_setpoint
                             data:
-                              value: "[[[ const s = states['number.rika_regulator_comfort_setpoint']; const v = Number(s.state) + Number(s.attributes.step || 0.5); return Math.round(Math.min(v, Number(s.attributes.max ?? v)) * 10) / 10; ]]]"
+                              value: >-
+                                [[[ const s =
+                                states['number.rika_regulator_comfort_setpoint'];
+                                const v = Number(s.state) + Number(s.attributes.step
+                                || 0.5); return Math.round(Math.min(v,
+                                Number(s.attributes.max ?? v)) * 10) / 10; ]]]
                           styles:
                             card:
                               - height: 42px
@@ -841,8 +966,8 @@ views:
                               - width: 20px
                               - color: '#ffffff'
                 state_display: >-
-                  [[[ const n = Number(entity.state); return Number.isFinite(n)
-                  ? n.toLocaleString('fr-FR', {minimumFractionDigits: 1,
+                  [[[ const n = Number(entity.state); return Number.isFinite(n) ?
+                  n.toLocaleString('fr-FR', {minimumFractionDigits: 1,
                   maximumFractionDigits: 1}) + ' °C' : entity.state; ]]]
               - type: custom:button-card
                 entity: number.rika_regulator_remote_work_setpoint
@@ -916,7 +1041,12 @@ views:
                             target:
                               entity_id: number.rika_regulator_remote_work_setpoint
                             data:
-                              value: "[[[ const s = states['number.rika_regulator_remote_work_setpoint']; const v = Number(s.state) - Number(s.attributes.step || 0.5); return Math.round(Math.max(v, Number(s.attributes.min ?? v)) * 10) / 10; ]]]"
+                              value: >-
+                                [[[ const s =
+                                states['number.rika_regulator_remote_work_setpoint'];
+                                const v = Number(s.state) - Number(s.attributes.step
+                                || 0.5); return Math.round(Math.max(v,
+                                Number(s.attributes.min ?? v)) * 10) / 10; ]]]
                           styles:
                             card:
                               - height: 42px
@@ -941,7 +1071,12 @@ views:
                             target:
                               entity_id: number.rika_regulator_remote_work_setpoint
                             data:
-                              value: "[[[ const s = states['number.rika_regulator_remote_work_setpoint']; const v = Number(s.state) + Number(s.attributes.step || 0.5); return Math.round(Math.min(v, Number(s.attributes.max ?? v)) * 10) / 10; ]]]"
+                              value: >-
+                                [[[ const s =
+                                states['number.rika_regulator_remote_work_setpoint'];
+                                const v = Number(s.state) + Number(s.attributes.step
+                                || 0.5); return Math.round(Math.min(v,
+                                Number(s.attributes.max ?? v)) * 10) / 10; ]]]
                           styles:
                             card:
                               - height: 42px
@@ -957,8 +1092,8 @@ views:
                               - width: 20px
                               - color: '#ffffff'
                 state_display: >-
-                  [[[ const n = Number(entity.state); return Number.isFinite(n)
-                  ? n.toLocaleString('fr-FR', {minimumFractionDigits: 1,
+                  [[[ const n = Number(entity.state); return Number.isFinite(n) ?
+                  n.toLocaleString('fr-FR', {minimumFractionDigits: 1,
                   maximumFractionDigits: 1}) + ' °C' : entity.state; ]]]
               - type: custom:button-card
                 entity: number.rika_regulator_eco_setpoint
@@ -1032,7 +1167,12 @@ views:
                             target:
                               entity_id: number.rika_regulator_eco_setpoint
                             data:
-                              value: "[[[ const s = states['number.rika_regulator_eco_setpoint']; const v = Number(s.state) - Number(s.attributes.step || 0.5); return Math.round(Math.max(v, Number(s.attributes.min ?? v)) * 10) / 10; ]]]"
+                              value: >-
+                                [[[ const s =
+                                states['number.rika_regulator_eco_setpoint'];
+                                const v = Number(s.state) - Number(s.attributes.step
+                                || 0.5); return Math.round(Math.max(v,
+                                Number(s.attributes.min ?? v)) * 10) / 10; ]]]
                           styles:
                             card:
                               - height: 42px
@@ -1057,7 +1197,12 @@ views:
                             target:
                               entity_id: number.rika_regulator_eco_setpoint
                             data:
-                              value: "[[[ const s = states['number.rika_regulator_eco_setpoint']; const v = Number(s.state) + Number(s.attributes.step || 0.5); return Math.round(Math.min(v, Number(s.attributes.max ?? v)) * 10) / 10; ]]]"
+                              value: >-
+                                [[[ const s =
+                                states['number.rika_regulator_eco_setpoint'];
+                                const v = Number(s.state) + Number(s.attributes.step
+                                || 0.5); return Math.round(Math.min(v,
+                                Number(s.attributes.max ?? v)) * 10) / 10; ]]]
                           styles:
                             card:
                               - height: 42px
@@ -1073,8 +1218,8 @@ views:
                               - width: 20px
                               - color: '#ffffff'
                 state_display: >-
-                  [[[ const n = Number(entity.state); return Number.isFinite(n)
-                  ? n.toLocaleString('fr-FR', {minimumFractionDigits: 1,
+                  [[[ const n = Number(entity.state); return Number.isFinite(n) ?
+                  n.toLocaleString('fr-FR', {minimumFractionDigits: 1,
                   maximumFractionDigits: 1}) + ' °C' : entity.state; ]]]
               - type: custom:button-card
                 entity: number.rika_regulator_away_setpoint
@@ -1148,7 +1293,12 @@ views:
                             target:
                               entity_id: number.rika_regulator_away_setpoint
                             data:
-                              value: "[[[ const s = states['number.rika_regulator_away_setpoint']; const v = Number(s.state) - Number(s.attributes.step || 0.5); return Math.round(Math.max(v, Number(s.attributes.min ?? v)) * 10) / 10; ]]]"
+                              value: >-
+                                [[[ const s =
+                                states['number.rika_regulator_away_setpoint'];
+                                const v = Number(s.state) - Number(s.attributes.step
+                                || 0.5); return Math.round(Math.max(v,
+                                Number(s.attributes.min ?? v)) * 10) / 10; ]]]
                           styles:
                             card:
                               - height: 42px
@@ -1173,7 +1323,12 @@ views:
                             target:
                               entity_id: number.rika_regulator_away_setpoint
                             data:
-                              value: "[[[ const s = states['number.rika_regulator_away_setpoint']; const v = Number(s.state) + Number(s.attributes.step || 0.5); return Math.round(Math.min(v, Number(s.attributes.max ?? v)) * 10) / 10; ]]]"
+                              value: >-
+                                [[[ const s =
+                                states['number.rika_regulator_away_setpoint'];
+                                const v = Number(s.state) + Number(s.attributes.step
+                                || 0.5); return Math.round(Math.min(v,
+                                Number(s.attributes.max ?? v)) * 10) / 10; ]]]
                           styles:
                             card:
                               - height: 42px
@@ -1189,8 +1344,8 @@ views:
                               - width: 20px
                               - color: '#ffffff'
                 state_display: >-
-                  [[[ const n = Number(entity.state); return Number.isFinite(n)
-                  ? n.toLocaleString('fr-FR', {minimumFractionDigits: 1,
+                  [[[ const n = Number(entity.state); return Number.isFinite(n) ?
+                  n.toLocaleString('fr-FR', {minimumFractionDigits: 1,
                   maximumFractionDigits: 1}) + ' °C' : entity.state; ]]]
           - type: vertical-stack
             view_layout:
@@ -1205,6 +1360,7 @@ views:
                 triggers_update:
                   - sensor.rika_regulator_active_setpoint
                   - switch.rika_regulator_firenet_priority
+                  - switch.rika_regulator_on_off
                   - binary_sensor.rika_regulator_comfort_period
                 label: |-
                   [[[
@@ -1213,6 +1369,7 @@ views:
                     const eff = names[sp?.attributes?.mode] || '—';
                     const t = Number(sp?.state);
                     const temp = Number.isFinite(t) ? ` · ${t.toLocaleString('fr-FR', {maximumFractionDigits: 1})} °C` : '';
+                    if (states['switch.rika_regulator_on_off']?.state === 'off') return 'COUPÉ · ARRÊT GÉNÉRAL';
                     if (states['switch.rika_regulator_firenet_priority']?.state === 'on') return 'SUSPENDU · PRIORITÉ FIRENET';
                     const nx = states['binary_sensor.rika_regulator_comfort_period']?.attributes?.next_change;
                     const next = (entity.state === 'auto' && nx) ? `<br>Prochaine bascule : ${new Date(nx).toLocaleString('fr-FR', {weekday: 'short', hour: '2-digit', minute: '2-digit'})}` : '';
@@ -1227,16 +1384,20 @@ views:
                   card:
                     - height: 112px
                     - border: >-
-                        [[[ return (entity.state === 'auto' && !(states['switch.rika_regulator_firenet_priority']?.state === 'on')) ? '1px solid #65ef42' :
-                        '1px solid #414141'; ]]]
+                        [[[ return (entity.state === 'auto' &&
+                        !(states['switch.rika_regulator_firenet_priority']?.state
+                        === 'on')) ? '1px solid #65ef42' : '1px solid #414141'; ]]]
                     - border-radius: 16px
                     - background: >-
-                        [[[ return (entity.state === 'auto' && !(states['switch.rika_regulator_firenet_priority']?.state === 'on')) ?
-                        'linear-gradient(145deg,#244b25,#0b1b0d)' :
+                        [[[ return (entity.state === 'auto' &&
+                        !(states['switch.rika_regulator_firenet_priority']?.state
+                        === 'on')) ? 'linear-gradient(145deg,#244b25,#0b1b0d)' :
                         'linear-gradient(145deg,#111,#050505)'; ]]]
                     - box-shadow: >-
-                        [[[ return (entity.state === 'auto' && !(states['switch.rika_regulator_firenet_priority']?.state === 'on')) ? '0 0 0 2px #65ef42
-                        inset, 0 0 12px rgba(75,255,50,.22)' : 'none'; ]]]
+                        [[[ return (entity.state === 'auto' &&
+                        !(states['switch.rika_regulator_firenet_priority']?.state
+                        === 'on')) ? '0 0 0 2px #65ef42 inset, 0 0 12px
+                        rgba(75,255,50,.22)' : 'none'; ]]]
                     - padding: 14px 16px
                     - color: '#fff'
                   grid:
@@ -1248,8 +1409,9 @@ views:
                   icon:
                     - width: 28px
                     - color: >-
-                        [[[ return (entity.state === 'auto' && !(states['switch.rika_regulator_firenet_priority']?.state === 'on')) ? '#65ef42' :
-                        '#ff8500'; ]]]
+                        [[[ return (entity.state === 'auto' &&
+                        !(states['switch.rika_regulator_firenet_priority']?.state
+                        === 'on')) ? '#65ef42' : '#ff8500'; ]]]
                   name:
                     - font-size: 19px
                     - font-weight: '900'
@@ -1258,8 +1420,9 @@ views:
                     - font-size: 14px
                     - font-weight: '700'
                     - color: >-
-                        [[[ return (entity.state === 'auto' && !(states['switch.rika_regulator_firenet_priority']?.state === 'on')) ? '#9aff87' :
-                        '#ffad55'; ]]]
+                        [[[ return (entity.state === 'auto' &&
+                        !(states['switch.rika_regulator_firenet_priority']?.state
+                        === 'on')) ? '#9aff87' : '#ffad55'; ]]]
                     - white-space: normal
           - type: custom:apexcharts-card
             view_layout:
