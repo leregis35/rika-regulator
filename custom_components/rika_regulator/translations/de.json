@@ -1,0 +1,208 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "RIKA Regulator",
+        "description": "Wählen Sie den Ofen (Climate-Entität der Rika-Firenet-Integration).",
+        "data": {
+          "name": "Name",
+          "climate_entity": "Ofen"
+        }
+      },
+      "entities": {
+        "title": "Ofen-Entitäten",
+        "description": "Die am Ofengerät gefundenen Entitäten sind vorausgefüllt. Bitte prüfen.",
+        "data": {
+          "power_entity": "Heizleistung",
+          "status_entity": "Ofenstatus",
+          "room_temperature_entity": "Raumtemperatur",
+          "outdoor_temperature_entity": "Außentemperatur (optional)",
+          "schedule_entity": "Externer Zeitplan (optional)"
+        },
+        "data_description": {
+          "power_entity": "Number-Entität der Heizleistung des Ofens (Rika Firenet: …_heating_power).",
+          "status_entity": "Sensor mit dem Ofenstatus (Rika Firenet: …_stove_status).",
+          "room_temperature_entity": "Für die Regelung verwendete Temperatur. Der Ofenfühler funktioniert; ein vom Ofen entfernter Fühler ist besser.",
+          "outdoor_temperature_entity": "Dient dazu, die gelernte Aufheizrate und den vorzeitigen Stopp an die Außentemperatur anzupassen.",
+          "schedule_entity": "Optionale schedule/input_boolean-Entität, die den integrierten Zeitplan ersetzt (an = Komfort, aus = Eco; ein Zeitplanblock, dessen „mode“-Daten nicht Komfort sind, zählt als Eco). Leer lassen, um den integrierten Zeitplan zu verwenden."
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "Dieser Ofen wird bereits geregelt."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "RIKA Regulator",
+        "data": {
+          "power_entity": "Heizleistung",
+          "status_entity": "Ofenstatus",
+          "room_temperature_entity": "Raumtemperatur",
+          "outdoor_temperature_entity": "Außentemperatur (optional)",
+          "schedule_entity": "Externer Zeitplan (optional)",
+          "remote_work_end": "Ende des Homeoffice",
+          "boost_duration": "Boost-Dauer",
+          "notifications": "Benachrichtigen, wenn FireNet übernimmt"
+        },
+        "data_description": {
+          "power_entity": "Number-Entität der Heizleistung des Ofens (Rika Firenet: …_heating_power).",
+          "status_entity": "Sensor mit dem Ofenstatus (Rika Firenet: …_stove_status).",
+          "room_temperature_entity": "Für die Regelung verwendete Temperatur. Der Ofenfühler funktioniert; ein vom Ofen entfernter Fühler ist besser.",
+          "outdoor_temperature_entity": "Dient dazu, die gelernte Aufheizrate und den vorzeitigen Stopp an die Außentemperatur anzupassen.",
+          "schedule_entity": "Optionale schedule/input_boolean-Entität, die den integrierten Zeitplan ersetzt (an = Komfort, aus = Eco; ein Zeitplanblock, dessen „mode“-Daten nicht Komfort sind, zählt als Eco). Leer lassen, um den integrierten Zeitplan zu verwenden.",
+          "remote_work_end": "Jeden Tag zu dieser Uhrzeit wechselt der Homeoffice-Modus zurück auf Auto.",
+          "boost_duration": "Der Boost erzwingt 100 % für diese Dauer.",
+          "notifications": "Dauerhafte Benachrichtigung, wenn eine Änderung außerhalb von Home Assistant die Regelung pausiert."
+        }
+      },
+      "schedule": {
+        "title": "Komfort-Zeitplan",
+        "description": "Komfortzeiten jedes Tages, z. B. 06:00-08:30, 17:30-22:30. Außerhalb dieser Zeiten gilt der Eco-Sollwert; einen Tag leer lassen für ganztägig Eco. Wird ignoriert, wenn im vorherigen Schritt eine Zeitplan-Entität gewählt wurde.",
+        "data": {
+          "schedule_mon": "Montag",
+          "schedule_tue": "Dienstag",
+          "schedule_wed": "Mittwoch",
+          "schedule_thu": "Donnerstag",
+          "schedule_fri": "Freitag",
+          "schedule_sat": "Samstag",
+          "schedule_sun": "Sonntag"
+        }
+      }
+    },
+    "error": {
+      "invalid_schedule": "Ungültige Zeiten: HH:MM-HH:MM durch Kommas getrennt, ohne Überschneidungen."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "comfort_period": {
+        "name": "Komfortzeit"
+      }
+    },
+    "switch": {
+      "stove_on": {
+        "name": "Ein/Aus"
+      },
+      "regulation": {
+        "name": "Regelung"
+      },
+      "firenet_priority": {
+        "name": "FireNet-Vorrang"
+      },
+      "boost": {
+        "name": "Boost"
+      },
+      "preheat": {
+        "name": "Vorausschauender Start"
+      },
+      "learned_stop": {
+        "name": "Gelernter vorzeitiger Stopp"
+      }
+    },
+    "select": {
+      "mode": {
+        "name": "Modus",
+        "state": {
+          "auto": "Auto (Zeitplan)",
+          "comfort": "Komfort",
+          "eco": "Eco",
+          "remote_work": "Homeoffice",
+          "away": "Urlaub"
+        }
+      }
+    },
+    "number": {
+      "setpoint_comfort": {
+        "name": "Komfort-Sollwert"
+      },
+      "setpoint_eco": {
+        "name": "Eco-Sollwert"
+      },
+      "setpoint_remote_work": {
+        "name": "Homeoffice-Sollwert"
+      },
+      "setpoint_away": {
+        "name": "Urlaubs-Sollwert"
+      },
+      "power_max": {
+        "name": "Maximale Leistung"
+      },
+      "power_min": {
+        "name": "Minimale Leistung"
+      },
+      "anticipation": {
+        "name": "Trägheitsvorhersage"
+      },
+      "band": {
+        "name": "Modulationsband"
+      },
+      "hysteresis": {
+        "name": "Hysterese"
+      },
+      "min_run": {
+        "name": "Minimale Heizdauer"
+      },
+      "min_off": {
+        "name": "Minimale Pausendauer"
+      },
+      "startup_power": {
+        "name": "Startleistung"
+      },
+      "startup_duration": {
+        "name": "Dauer der Startleistung"
+      },
+      "relaunch_gap": {
+        "name": "Nachheiz-Abstand"
+      },
+      "relaunch_power": {
+        "name": "Nachheizleistung"
+      },
+      "firenet_max_duration": {
+        "name": "Max. Dauer FireNet-Vorrang"
+      },
+      "preheat_max_lead": {
+        "name": "Max. Vorlauf des vorausschauenden Starts"
+      }
+    },
+    "sensor": {
+      "active_setpoint": {
+        "name": "Aktiver Sollwert"
+      },
+      "calculated_power": {
+        "name": "Berechnete Leistung"
+      },
+      "predicted_temperature": {
+        "name": "Vorhergesagte Temperatur"
+      },
+      "temperature_rate": {
+        "name": "Temperaturänderung"
+      },
+      "regulation_state": {
+        "name": "Regelungszustand",
+        "state": {
+          "stopped": "Gestoppt (Hauptschalter aus)",
+          "disabled": "Regelung deaktiviert",
+          "firenet_priority": "FireNet-Vorrang",
+          "ignition": "Zündung",
+          "heating": "Heizen - Modulation",
+          "cleaning": "Automatische Reinigung",
+          "shutdown": "Ausbrand",
+          "waiting": "Aus - wartet auf die untere Schwelle",
+          "stove_other": "Anderer Ofenzustand (siehe Attribute)",
+          "unavailable": "Ofen nicht verfügbar"
+        }
+      },
+      "learned_heating_rate": {
+        "name": "Gelernte Aufheizrate"
+      },
+      "anticipated_start": {
+        "name": "Uhrzeit des vorausschauenden Starts"
+      },
+      "post_stop_rise": {
+        "name": "Gelernter Anstieg nach dem Stopp"
+      }
+    }
+  }
+}

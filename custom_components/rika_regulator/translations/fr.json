@@ -23,8 +23,8 @@
           "power_entity": "Entité « number » de la puissance du poêle (Rika Firenet : …_heating_power).",
           "status_entity": "Capteur du statut du poêle (Rika Firenet : …_stove_status).",
           "room_temperature_entity": "Température utilisée pour la régulation. La sonde du poêle convient ; une sonde éloignée du poêle est préférable.",
-          "outdoor_temperature_entity": "Utilisée pour les statistiques aujourd'hui et pour de futures fonctions.",
-          "schedule_entity": "Entité schedule/input_boolean facultative qui remplace le planning intégré (allumé = Confort, éteint = Éco). Laissez vide pour utiliser le planning intégré."
+          "outdoor_temperature_entity": "Utilisée pour adapter la vitesse de montée et l'arrêt anticipé appris à la température extérieure.",
+          "schedule_entity": "Entité schedule/input_boolean facultative qui remplace le planning intégré (allumé = Confort, éteint = Éco ; un bloc de planning dont la donnée « mode » n'est pas confort compte comme Éco). Laissez vide pour utiliser le planning intégré."
         }
       }
     },
@@ -50,8 +50,8 @@
           "power_entity": "Entité « number » de la puissance du poêle (Rika Firenet : …_heating_power).",
           "status_entity": "Capteur du statut du poêle (Rika Firenet : …_stove_status).",
           "room_temperature_entity": "Température utilisée pour la régulation. La sonde du poêle convient ; une sonde éloignée du poêle est préférable.",
-          "outdoor_temperature_entity": "Utilisée pour les statistiques aujourd'hui et pour de futures fonctions.",
-          "schedule_entity": "Entité schedule/input_boolean facultative qui remplace le planning intégré (allumé = Confort, éteint = Éco). Laissez vide pour utiliser le planning intégré.",
+          "outdoor_temperature_entity": "Utilisée pour adapter la vitesse de montée et l'arrêt anticipé appris à la température extérieure.",
+          "schedule_entity": "Entité schedule/input_boolean facultative qui remplace le planning intégré (allumé = Confort, éteint = Éco ; un bloc de planning dont la donnée « mode » n'est pas confort compte comme Éco). Laissez vide pour utiliser le planning intégré.",
           "remote_work_end": "Chaque jour à cette heure, le mode Télétravail repasse en Auto.",
           "boost_duration": "Le boost force 100 % pendant cette durée.",
           "notifications": "Notification persistante quand un changement fait hors de Home Assistant met la régulation en pause."

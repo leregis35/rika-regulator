@@ -23,8 +23,8 @@
           "power_entity": "Number entity of the stove heating power (Rika Firenet: …_heating_power).",
           "status_entity": "Sensor giving the stove status (Rika Firenet: …_stove_status).",
           "room_temperature_entity": "Temperature used for the regulation. The stove sensor works; a sensor away from the stove is better.",
-          "outdoor_temperature_entity": "Used for statistics today and for future features.",
-          "schedule_entity": "Optional schedule/input_boolean entity replacing the built-in schedule (on = Comfort, off = Eco). Leave empty to use the built-in schedule."
+          "outdoor_temperature_entity": "Used to adapt the learned heating rate and early stop to the outdoor temperature.",
+          "schedule_entity": "Optional schedule/input_boolean entity replacing the built-in schedule (on = Comfort, off = Eco; a schedule block whose \"mode\" data is not comfort counts as Eco). Leave empty to use the built-in schedule."
         }
       }
     },
@@ -50,8 +50,8 @@
           "power_entity": "Number entity of the stove heating power (Rika Firenet: …_heating_power).",
           "status_entity": "Sensor giving the stove status (Rika Firenet: …_stove_status).",
           "room_temperature_entity": "Temperature used for the regulation. The stove sensor works; a sensor away from the stove is better.",
-          "outdoor_temperature_entity": "Used for statistics today and for future features.",
-          "schedule_entity": "Optional schedule/input_boolean entity replacing the built-in schedule (on = Comfort, off = Eco). Leave empty to use the built-in schedule.",
+          "outdoor_temperature_entity": "Used to adapt the learned heating rate and early stop to the outdoor temperature.",
+          "schedule_entity": "Optional schedule/input_boolean entity replacing the built-in schedule (on = Comfort, off = Eco; a schedule block whose \"mode\" data is not comfort counts as Eco). Leave empty to use the built-in schedule.",
           "remote_work_end": "Every day at this time, Remote work mode goes back to Auto.",
           "boost_duration": "Boost forces 100 % for this duration.",
           "notifications": "Persistent notification when a change made outside Home Assistant pauses the regulation."

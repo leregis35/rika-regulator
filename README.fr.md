@@ -1,6 +1,6 @@
 # RIKA Regulator
 
-🇬🇧 [English version](README.md)
+🇬🇧 [English version](README.md) · 🇩🇪 [Deutsche Version](README.de.md)
 
 Régulation intelligente d'un **poêle à granulés RIKA** dans Home Assistant, au-dessus
 de l'intégration [Rika Firenet](https://github.com/antibill51/rika-firenet-custom-component).
@@ -26,7 +26,7 @@ moins de granulés.
   choisie, 17 h 30 par défaut), Vacances. Bouton **Boost**.
 - **Remise en main sûre** : couper la régulation rend le poêle à son thermostat
   Confort (en manuel, un RIKA ne s'arrête jamais tout seul).
-- Configuration dans l'interface, en français et en anglais, diagnostics téléchargeables.
+- Configuration dans l'interface, en français, en anglais et en allemand, diagnostics téléchargeables.
 
 ## Prérequis
 

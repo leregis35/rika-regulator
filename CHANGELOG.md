@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.6
+- German translation of the integration (entities, configuration and options).
+- Full dark dashboard in English, French and German; German README.
+- Clearer descriptions of the outdoor temperature and external schedule options.
+
 ## 0.3.5
 - Main **On/Off** switch: off switches the stove off and stops everything (schedule,
   anticipated start, boost) until it is switched on again. A start from the FireNet app

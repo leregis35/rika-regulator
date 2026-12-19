@@ -4,7 +4,7 @@
 [![Validate](https://github.com/leregis35/rika-regulator/actions/workflows/validate.yml/badge.svg)](https://github.com/leregis35/rika-regulator/actions/workflows/validate.yml)
 [![Tests](https://github.com/leregis35/rika-regulator/actions/workflows/tests.yml/badge.svg)](https://github.com/leregis35/rika-regulator/actions/workflows/tests.yml)
 
-🇫🇷 [Version française](README.fr.md)
+🇫🇷 [Version française](README.fr.md) · 🇩🇪 [Deutsche Version](README.de.md)
 
 Smart regulation of a **RIKA pellet stove** in Home Assistant, on top of the
 [Rika Firenet](https://github.com/antibill51/rika-firenet-custom-component) integration.
@@ -31,7 +31,7 @@ start/stop cycles and less pellet consumption.
   set time), Away. **Boost** button.
 - **Safe hand-back**: disabling the regulation puts the stove back in its own
   Comfort thermostat (in manual mode a RIKA never stops by itself).
-- Configured from the UI, English and French, diagnostics download.
+- Configured from the UI, in English, French and German, diagnostics download.
 
 ## Requirements
 
