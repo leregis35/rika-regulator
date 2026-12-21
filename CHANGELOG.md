@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.4.1
+- HACS validation now runs with every check enabled. No functional change.
+
 ## 0.4.0
 - Optional pellet stock package (English, French, German): estimated pellets left, factor
   learned from the refills, low level alert. See `examples/pellet_stock`.
