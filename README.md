@@ -225,6 +225,28 @@ anticipation, band and hysteresis.
 Entity ids depend on the name and on the language used when the integration was
 added: check them in **Settings → Devices & services → RIKA Regulator**.
 
+## Pellet stock (3D hopper)
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/leregis35/rika-regulator/main/docs/screenshots/hopper.png" width="520" alt="3D pellet hopper">
+</p>
+
+An optional Home Assistant package estimates the pellets left in the hopper, shown by a
+3D hopper in the full dashboard. No sensor is needed in the hopper: the stock is worked
+out from the FireNet consumption counter, corrected by a factor learned from your refills.
+
+1. Copy [`examples/pellet_stock/pellet_stock_en.yaml`](examples/pellet_stock/pellet_stock_en.yaml)
+   (also in [French](examples/pellet_stock/pellet_stock_fr.yaml) and
+   [German](examples/pellet_stock/pellet_stock_de.yaml)) to `/config/packages/`, set your stove
+   name, hopper capacity (40 kg by default), bag weight and alert level, then restart.
+2. Fill the hopper to the brim and press **Hopper full**.
+3. At each refill, press **Bag poured** for a whole bag or correct **Poured since last full
+   hopper**. When the hopper is full to the brim, press **Hopper full**.
+
+The factor applies once 60 kg have been counted by FireNet between full hoppers. An alert is
+sent at 30 % (a Home Assistant notification by default; the file explains how to get it on
+your phone). The level is an estimate, and the shape of the hopper is schematic.
+
 ## Migrating from the YAML package
 
 If you used the `RIKA - Régulation HA` YAML package: install the integration,

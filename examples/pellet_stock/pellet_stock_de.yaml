@@ -1,0 +1,262 @@
+# RIKA Pelletvorrat - geschätzter Füllstand mit Kalibrierung (Home-Assistant-Package)
+#
+# 1. Ersetzen Sie „my_stove_my_stove“ durch den Namen Ihres Ofens (Verbrauchssensor von Rika Firenet).
+# 2. Stellen Sie Behälterkapazität, Sackgewicht und Warnschwelle unten bei „initial“ ein.
+# 3. Für Meldungen auf dem Handy ersetzen Sie notify.persistent_notification durch
+#    notify.mobile_app_<ihr_handy>.
+# 4. Kopieren Sie diese Datei nach /config/packages/ und starten Sie Home Assistant neu.
+#    In configuration.yaml muss stehen:
+#      homeassistant:
+#        packages: !include_dir_named packages
+#
+# Vorrat = Referenzstand - Faktor x FireNet-Verbrauch seitdem
+# Faktor = tatsächlich eingefüllte kg / von FireNet gezählte kg, zwischen zwei Vollfüllungen
+#
+# Bei jedem Nachfüllen:
+#   - ein ganzer Sack eingefüllt    -> „Sack eingefüllt“
+#   - eine andere Menge             -> „Eingefüllt seit letzter Vollfüllung“ anpassen
+#   - Behälter randvoll gefüllt     -> „Behälter voll“ (zuletzt)
+
+input_number:
+  pellets_capacity:
+    name: "Behälterkapazität"
+    initial: 40
+    min: 1
+    max: 500
+    step: 1
+    mode: box
+    unit_of_measurement: "kg"
+  pellets_bag_weight:
+    name: "Sackgewicht"
+    initial: 15
+    min: 1
+    max: 100
+    step: 0.5
+    mode: box
+    unit_of_measurement: "kg"
+  pellets_alert_level:
+    name: "Warnung niedriger Füllstand"
+    initial: 30
+    min: 0
+    max: 100
+    step: 1
+    mode: box
+    unit_of_measurement: "%"
+  pellets_reference_stock:
+    name: "Pellets - Referenzstand"
+    min: 0
+    max: 500
+    step: 0.01
+    mode: box
+    unit_of_measurement: "kg"
+  pellets_reference_counter:
+    name: "Pellets - Referenzzähler"
+    min: 0
+    max: 1000000
+    step: 0.01
+    mode: box
+    unit_of_measurement: "kg"
+  pellets_counter_at_full:
+    name: "FireNet-Zähler bei letzter Vollfüllung"
+    icon: mdi:counter
+    min: 0
+    max: 1000000
+    step: 0.01
+    mode: box
+    unit_of_measurement: "kg"
+  pellets_poured:
+    name: "Eingefüllt seit letzter Vollfüllung"
+    icon: mdi:sack
+    min: 0
+    max: 1000
+    step: 0.1
+    mode: box
+    unit_of_measurement: "kg"
+  pellets_total_poured:
+    name: "Kalibrierung - insgesamt eingefüllt"
+    min: 0
+    max: 1000000
+    step: 0.01
+    mode: box
+    unit_of_measurement: "kg"
+  pellets_total_counted:
+    name: "Kalibrierung - insgesamt von FireNet gezählt"
+    min: 0
+    max: 1000000
+    step: 0.01
+    mode: box
+    unit_of_measurement: "kg"
+
+input_button:
+  pellets_full:
+    name: "Behälter voll"
+    icon: mdi:arrow-collapse-up
+  pellets_bag:
+    name: "Sack eingefüllt"
+    icon: mdi:sack
+  pellets_reset_calibration:
+    name: "Kalibrierung neu starten"
+    icon: mdi:restart
+
+template:
+  - sensor:
+      - name: Pellets factor
+        unique_id: pellets_factor
+        icon: mdi:scale-balance
+        state_class: measurement
+        # 1, solange die Kalibrierung weniger als 60 kg umfasst
+        state: >
+          {% set p = states('input_number.pellets_total_poured') | float(0) %}
+          {% set c = states('input_number.pellets_total_counted') | float(0) %}
+          {{ (p / c) | round(3) if c >= 60 else 1 }}
+      - name: Pellets remaining
+        unique_id: pellets_remaining
+        icon: mdi:grain
+        unit_of_measurement: kg
+        state_class: measurement
+        # Nicht verfügbar, bis „Behälter voll“ einmal gedrückt wurde
+        availability: >
+          {{ has_value('sensor.my_stove_my_stove_stove_consumption')
+             and states('input_number.pellets_reference_counter') | float(0) > 0 }}
+        state: >
+          {% set burnt = states('sensor.my_stove_my_stove_stove_consumption') | float(0)
+             - states('input_number.pellets_reference_counter') | float(0) %}
+          {% set factor = states('sensor.pellets_factor') | float(1) %}
+          {% set ref = states('input_number.pellets_reference_stock') | float(0) %}
+          {% set capacity = states('input_number.pellets_capacity') | float(40) %}
+          {{ [0, [capacity, ref - factor * burnt] | min] | max | round(1) }}
+      - name: Pellets level
+        unique_id: pellets_level
+        icon: mdi:gauge
+        unit_of_measurement: "%"
+        state_class: measurement
+        availability: "{{ has_value('sensor.pellets_remaining') }}"
+        state: >
+          {{ (states('sensor.pellets_remaining') | float(0)
+              / states('input_number.pellets_capacity') | float(40) * 100) | round }}
+
+automation:
+  - id: pellets_bag_poured
+    alias: "Pellets - Sack eingefüllt"
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: input_button.pellets_bag
+        not_from: unavailable
+        not_to: [unavailable, unknown]
+    conditions:
+      - condition: template
+        value_template: "{{ has_value('sensor.pellets_remaining') }}"
+    actions:
+      - variables:
+          bag: "{{ states('input_number.pellets_bag_weight') | float(15) }}"
+          counter: "{{ states('sensor.my_stove_my_stove_stove_consumption') | float }}"
+          stock: "{{ [states('input_number.pellets_capacity') | float(40), states('sensor.pellets_remaining') | float + bag] | min }}"
+          poured: "{{ states('input_number.pellets_poured') | float(0) + bag }}"
+      - action: input_number.set_value
+        target: {entity_id: input_number.pellets_reference_stock}
+        data: {value: "{{ stock }}"}
+      - action: input_number.set_value
+        target: {entity_id: input_number.pellets_reference_counter}
+        data: {value: "{{ counter }}"}
+      - action: input_number.set_value
+        target: {entity_id: input_number.pellets_poured}
+        data: {value: "{{ poured }}"}
+
+  - id: pellets_hopper_full
+    alias: "Pellets - Behälter voll"
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: input_button.pellets_full
+        not_from: unavailable
+        not_to: [unavailable, unknown]
+    conditions:
+      - condition: template
+        value_template: "{{ has_value('sensor.my_stove_my_stove_stove_consumption') }}"
+    actions:
+      - variables:
+          counter: "{{ states('sensor.my_stove_my_stove_stove_consumption') | float }}"
+          previous: "{{ states('input_number.pellets_counter_at_full') | float(0) }}"
+          poured: "{{ states('input_number.pellets_poured') | float(0) }}"
+          counted: "{{ counter - previous if previous > 0 else 0 }}"
+          plausible: "{{ counted > 0 and 0.6 <= poured / counted <= 1.6 }}"
+      - action: input_number.set_value
+        target: {entity_id: input_number.pellets_reference_stock}
+        data: {value: "{{ states('input_number.pellets_capacity') | float(40) }}"}
+      - action: input_number.set_value
+        target: {entity_id: input_number.pellets_reference_counter}
+        data: {value: "{{ counter }}"}
+      - action: input_number.set_value
+        target: {entity_id: input_number.pellets_counter_at_full}
+        data: {value: "{{ counter }}"}
+      - action: input_number.set_value
+        target: {entity_id: input_number.pellets_poured}
+        data: {value: "0"}
+      - choose:
+          # Plausible Messung: zählt für die Kalibrierung
+          - conditions: "{{ plausible }}"
+            sequence:
+              - action: input_number.set_value
+                target: {entity_id: input_number.pellets_total_poured}
+                data: {value: "{{ states('input_number.pellets_total_poured') | float(0) + poured }}"}
+              - action: input_number.set_value
+                target: {entity_id: input_number.pellets_total_counted}
+                data: {value: "{{ states('input_number.pellets_total_counted') | float(0) + counted }}"}
+          # Wahrscheinlich vergessene Eingabe: Füllung gespeichert, Kalibrierung nicht
+          - conditions: "{{ counted >= 3 }}"
+            sequence:
+              - action: notify.persistent_notification
+                data:
+                  title: "Pelletfüllung gespeichert"
+                  message: >-
+                    Nicht für die Kalibrierung verwendet: {{ poured | round(1) }} kg eingefüllt, {{ counted | round(1) }} kg von FireNet gezählt.
+
+  # „FireNet-Zähler bei letzter Vollfüllung“ von Hand korrigiert:
+  # der Vorrat startet mit vollem Behälter bei diesem Wert
+  - id: pellets_last_refill_corrected
+    alias: "Pellets - letzte Füllung korrigiert"
+    triggers:
+      - trigger: state
+        entity_id: input_number.pellets_counter_at_full
+        not_to: [unavailable, unknown]
+    conditions:
+      - condition: template
+        value_template: "{{ trigger.to_state.context.user_id is not none }}"
+    actions:
+      - action: input_number.set_value
+        target: {entity_id: input_number.pellets_reference_stock}
+        data: {value: "{{ states('input_number.pellets_capacity') | float(40) }}"}
+      - action: input_number.set_value
+        target: {entity_id: input_number.pellets_reference_counter}
+        data: {value: "{{ trigger.to_state.state | float }}"}
+
+  - id: pellets_restart_calibration
+    alias: "Pellets - Kalibrierung neu starten"
+    triggers:
+      - trigger: state
+        entity_id: input_button.pellets_reset_calibration
+        not_from: unavailable
+        not_to: [unavailable, unknown]
+    actions:
+      - action: input_number.set_value
+        target: {entity_id: input_number.pellets_total_poured}
+        data: {value: "0"}
+      - action: input_number.set_value
+        target: {entity_id: input_number.pellets_total_counted}
+        data: {value: "0"}
+
+  - id: pellets_low_level
+    alias: "Pellets - Warnung niedriger Füllstand"
+    triggers:
+      - trigger: template
+        value_template: >
+          {{ has_value('sensor.pellets_level') and states('sensor.pellets_level') | float(100)
+             <= states('input_number.pellets_alert_level') | float(30) }}
+        for: "00:05:00"
+    actions:
+      - action: notify.persistent_notification
+        data:
+          title: "Pelletofen"
+          message: >-
+            Behälter bei {{ states('sensor.pellets_level') }} %: noch etwa {{ states('sensor.pellets_remaining') }} kg Pellets.

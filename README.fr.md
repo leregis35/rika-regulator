@@ -135,6 +135,29 @@ réglages). Cartes HACS nécessaires : `button-card`, `card-mod`, `layout-card`,
 `/config/www/rika_background.png` (facultatif : sans image, un fond noir aux lueurs orange
 en CSS s'affiche ; vous pouvez aussi mettre votre propre image).
 
+## Stock de granulés (trémie 3D)
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/leregis35/rika-regulator/main/docs/screenshots/hopper.png" width="520" alt="Trémie à granulés en 3D">
+</p>
+
+Un package Home Assistant facultatif estime les granulés restants, affichés par une trémie
+en 3D dans le tableau de bord complet. Aucun capteur n'est nécessaire dans la trémie : le
+stock est calculé à partir du compteur de consommation FireNet, corrigé par un coefficient
+appris au fil de vos remplissages.
+
+1. Copiez [`examples/pellet_stock/pellet_stock_fr.yaml`](examples/pellet_stock/pellet_stock_fr.yaml)
+   dans `/config/packages/`, réglez le nom du poêle, la capacité de la trémie (40 kg par
+   défaut), le poids d'un sac et le seuil d'alerte, puis redémarrez.
+2. Remplissez la trémie à ras bord et appuyez sur **Plein fait**.
+3. À chaque remplissage, appuyez sur **Sac versé** pour un sac entier, ou corrigez **Versé
+   depuis le dernier plein**. Quand la trémie est à ras bord, appuyez sur **Plein fait**.
+
+Le coefficient s'applique à partir de 60 kg comptés par FireNet entre deux pleins. Une alerte
+est envoyée à 30 % (notification Home Assistant par défaut ; le fichier explique comment la
+recevoir sur votre téléphone). Le niveau est une estimation et la forme de la trémie est
+schématique.
+
 ## Migration depuis le package YAML
 
 Installez l'intégration, recopiez vos consignes et réglages dans les nouvelles entités,

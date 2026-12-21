@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0
+- Optional pellet stock package (English, French, German): estimated pellets left, factor
+  learned from the refills, low level alert. See `examples/pellet_stock`.
+- Full dashboard: 3D hopper whose level follows the consumption, more compact technical,
+  regulation and chart cards, advanced settings in a popup.
+- No change to the regulation itself.
+
 ## 0.3.6
 - German translation of the integration (entities, configuration and options).
 - Full dark dashboard in English, French and German; German README.

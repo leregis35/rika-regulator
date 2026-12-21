@@ -5,6 +5,7 @@
 # 3. Background: copy examples/rika_background.png to /config/www/rika_background.png;
 #    without the image, a black CSS background with an orange glow is shown.
 # 4. Dashboard > Edit > ⋮ > Raw configuration editor: paste this file.
+# 5. 3D hopper: also install examples/pellet_stock/pellet_stock_en.yaml (otherwise remove the "hopper" card).
 # Entity ids assume an integration named "RIKA" added with Home Assistant in
 # English; check yours in Settings > Devices & services.
 views:
@@ -25,7 +26,7 @@ views:
         layout:
           grid-template-columns: minmax(0, 567px)
           grid-template-areas: >-
-            "banner" "thermostat" "planning" "targets" "modes" "pelletsday"
+            "banner" "thermostat" "planning" "targets" "modes" "hopper" "pelletsday"
             "pelletsweek" "tempday" "tempweek" "tempgraph" "powergraph" "technical"
             "regulation" "advanced"
           justify-content: center
@@ -629,68 +630,67 @@ views:
                 name: Fan speed
                 icon: mdi:fan
             card_mod:
-              style: >-
-                ha-card {height:250px;border:1px solid
-                #414141!important;border-radius:16px!important;background:linear-gradient(145deg,#111,#050505)!important;color:#fff!important;--primary-text-color:#fff;--secondary-text-color:#fff;}
-
-                .card-header
-                {color:#fff!important;font-size:19px!important;font-weight:800!important;}
-                .card-content {padding-top:4px!important;} hui-generic-entity-row
-                {min-height:42px;border-bottom:1px solid #303030;} ha-icon
-                {color:#ff8500!important;}
+              style: |
+                ha-card {border:1px solid #414141!important;border-radius:16px!important;background:linear-gradient(145deg,#111,#050505)!important;color:#fff!important;--primary-text-color:#fff;--secondary-text-color:#fff;}
+                .card-header {color:#fff!important;font-size:17px!important;font-weight:800!important;line-height:1.2!important;padding:12px 16px 4px!important;}
+                #states {display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 18px!important;padding:2px 14px 8px!important;}
+                #states > * {margin:0!important;min-width:0;}
+                ha-icon {color:#ff8500!important;}
+                @media (max-width: 500px) {#states {grid-template-columns:minmax(0,1fr);}}
           - type: entities
             title: 🎛️  Regulation
             view_layout:
               grid-area: regulation
             show_header_toggle: false
             entities:
-              - entity: sensor.rika_regulator_calculated_power
-                name: Calculated power
-                icon: mdi:target
+              - entity: sensor.rika_regulator_regulation_state
+                name: Regulation state
+                icon: mdi:information-outline
               - entity: number.my_stove_heating_power
                 name: Actual power
                 icon: mdi:chart-bar
+              - entity: sensor.rika_regulator_calculated_power
+                name: Calculated power
+                icon: mdi:target
               - entity: sensor.rika_regulator_active_setpoint
                 name: Active setpoint
                 icon: mdi:thermometer
               - entity: sensor.rika_regulator_temperature_rate
-                name: Temperature rate
+                name: Temp. rate
                 icon: mdi:trending-up
+              - entity: sensor.rika_regulator_learned_heating_rate
+                name: Learned rate
               - entity: switch.rika_regulator_on_off
-                name: On/Off (main switch)
+                name: On/Off
                 icon: mdi:power
               - entity: switch.rika_regulator_regulation
                 name: Regulation
                 icon: mdi:robot
               - entity: switch.rika_regulator_boost
-                name: 🚀 Manual boost 100 % – 30 min
+                name: Boost 100 %
                 icon: mdi:rocket-launch
               - entity: switch.rika_regulator_firenet_priority
                 name: FireNet priority
                 icon: mdi:hand-back-right
-              - entity: sensor.rika_regulator_regulation_state
-                name: Regulation state
-                icon: mdi:information-outline
               - entity: switch.rika_regulator_anticipated_start
                 name: Anticipated start
               - entity: sensor.rika_regulator_anticipated_start_time
                 name: Planned start
                 format: time
-              - entity: sensor.rika_regulator_learned_heating_rate
-                name: Learned heating rate
               - entity: switch.rika_regulator_learned_early_stop
                 name: Learned early stop
               - entity: sensor.rika_regulator_learned_rise_after_stop
-                name: Learned rise after stop
+                name: Rise after stop
             card_mod:
-              style: >-
-                ha-card {height:600px;border:1px solid
-                #414141!important;border-radius:16px!important;background:linear-gradient(145deg,#111,#050505)!important;color:#fff!important;--primary-text-color:#fff;--secondary-text-color:#fff;}
-
-                .card-header
-                {color:#fff!important;font-size:19px!important;font-weight:800!important;}
-                hui-generic-entity-row {min-height:42px;border-bottom:1px solid
-                #303030;} ha-icon {color:#ff8500!important;}
+              style: |
+                ha-card {border:1px solid #414141!important;border-radius:16px!important;background:linear-gradient(145deg,#111,#050505)!important;color:#fff!important;--primary-text-color:#fff;--secondary-text-color:#fff;}
+                .card-header {color:#fff!important;font-size:17px!important;font-weight:800!important;line-height:1.2!important;padding:12px 16px 4px!important;}
+                #states {display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 18px!important;padding:2px 14px 8px!important;}
+                #states > * {margin:0!important;min-width:0;}
+                #states > :nth-child(1) {grid-column:1 / -1;}
+                #states > :nth-child(2) {grid-column:1 / -1;}
+                ha-icon {color:#ff8500!important;}
+                @media (max-width: 500px) {#states {grid-template-columns:minmax(0,1fr);}}
           - type: grid
             view_layout:
               grid-area: modes
@@ -1424,6 +1424,218 @@ views:
                         !(states['switch.rika_regulator_firenet_priority']?.state
                         === 'on')) ? '#9aff87' : '#ffad55'; ]]]
                     - white-space: normal
+          - type: vertical-stack
+            view_layout:
+              grid-area: hopper
+            cards:
+              - type: custom:button-card
+                entity: sensor.pellets_remaining
+                show_icon: false
+                show_name: false
+                show_state: false
+                tap_action:
+                  action: more-info
+                triggers_update:
+                  - sensor.pellets_remaining
+                  - sensor.pellets_factor
+                  - input_number.pellets_total_counted
+                  - input_number.pellets_capacity
+                  - input_number.pellets_alert_level
+                custom_fields:
+                  hopper: |
+                    [[[
+                      const num = id => { const v = parseFloat(states[id]?.state); return Number.isFinite(v) ? v : null; };
+                      const kg = num('sensor.pellets_remaining');
+                      const coef = num('sensor.pellets_factor') ?? 1;
+                      const cum = num('input_number.pellets_total_counted') ?? 0;
+                      const CAP = num('input_number.pellets_capacity') ?? 40;
+                      const ALERT = num('input_number.pellets_alert_level') ?? 30;
+                      const frac = kg === null ? 0 : Math.max(0, Math.min(1, kg / CAP));
+                      const low = kg !== null && kg <= CAP * ALERT / 100;
+                      const acc = kg === null ? '#8a8a8a' : low ? '#ff4b3a' : '#ff8a1f';
+
+                      // Schematic hopper (cm): straight box + funnel
+                      const W = 20, D = 17, B = 5, ZF = 25, H = 58;
+                      const half = z => z >= ZF ? { w: W, d: D }
+                        : { w: B + (W - B) * z / ZF, d: B + (D - B) * z / ZF };
+                      const area = z => { const h = half(z); return 4 * h.w * h.d; };
+                      const vol = z => { let v = 0; const n = 40;
+                        for (let i = 0; i < n; i++) v += area((i + 0.5) * z / n) * z / n; return v; };
+                      const target = frac * vol(H);
+                      let lo = 0, hi = H;
+                      for (let i = 0; i < 22; i++) { const m = (lo + hi) / 2; if (vol(m) < target) lo = m; else hi = m; }
+                      const L = (lo + hi) / 2;
+
+                      // 3D projection
+                      const ya = 0.62, pi = 0.42, S = 4.1, CX = 144, CY = 292;
+                      const P = (x, y, z) => {
+                        const u = x * Math.cos(ya) + y * Math.sin(ya);
+                        const v = -x * Math.sin(ya) + y * Math.cos(ya);
+                        return { x: CX + S * u, y: CY - S * (z * Math.cos(pi) + v * Math.sin(pi)) };
+                      };
+                      const pts = a => a.map(p => p.x.toFixed(1) + ',' + p.y.toFixed(1)).join(' ');
+                      const ring = z => { const h = half(z);
+                        return { fl: P(-h.w, -h.d, z), fr: P(h.w, -h.d, z), br: P(h.w, h.d, z), bl: P(-h.w, h.d, z) }; };
+                      const r0 = ring(0), rf = ring(ZF), rh = ring(H), rl = ring(L);
+                      const poly = (a, at) => `<polygon points="${pts(a)}" ${at}/>`;
+
+                      // Pellets: small sticks, always at the same place
+                      let seed = 7;
+                      const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+                      const tones = ['#e2b679', '#c9954f', '#a87437', '#f0cd98'];
+                      const pellets = (n, pos) => {
+                        const d = tones.map(() => '');
+                        for (let i = 0; i < n; i++) {
+                          const p = pos(), a = rnd() * Math.PI, l = 2.6 + rnd() * 3.2, k = Math.floor(rnd() * 4);
+                          const dx = Math.cos(a) * l, dy = Math.sin(a) * l * 0.75;
+                          d[k] += `M${(p.x - dx).toFixed(1)} ${(p.y - dy).toFixed(1)}l${(2 * dx).toFixed(1)} ${(2 * dy).toFixed(1)}`;
+                        }
+                        return d.map((q, k) => `<path d="${q}" stroke="${tones[k]}" stroke-width="3.6" stroke-linecap="round" fill="none"/>`).join('');
+                      };
+                      const sideL = L > ZF ? [rl.fl, rl.fr, rf.fr, r0.fr, r0.fl, rf.fl] : [rl.fl, rl.fr, r0.fr, r0.fl];
+                      const sideR = L > ZF ? [rl.fr, rl.br, rf.br, r0.br, r0.fr, rf.fr] : [rl.fr, rl.br, r0.br, r0.fr];
+                      const top = [rl.fl, rl.fr, rl.br, rl.bl];
+                      const hl = half(L);
+                      const onFront = () => { const z = rnd() * L, h = half(z); return P((2 * rnd() - 1) * h.w, -h.d, z); };
+                      const onRight = () => { const z = rnd() * L, h = half(z); return P(h.w, (2 * rnd() - 1) * h.d, z); };
+                      const onTop = () => P((2 * rnd() - 1) * hl.w, (2 * rnd() - 1) * hl.d, L);
+                      const c0 = P(0, 0, L);
+                      const rx = S * hl.w * 0.85, ry = rx * 0.45;
+
+                      let body = '';
+                      if (frac > 0) body = `
+                        <g clip-path="url(#gf)">${poly(sideL, 'fill="#9a6a32"')}${pellets(Math.round(60 + 420 * frac), onFront)}</g>
+                        <g clip-path="url(#gr)">${poly(sideR, 'fill="#7d5426"')}${pellets(Math.round(50 + 360 * frac), onRight)}${poly(sideR, 'fill="#000" opacity="0.36"')}</g>
+                        <g clip-path="url(#gt)">${poly(top, 'fill="#b98445"')}${pellets(260, onTop)}
+                          <ellipse cx="${c0.x}" cy="${c0.y}" rx="${rx}" ry="${ry}" fill="url(#gc)"/></g>
+                        ${poly(top, `fill="none" stroke="${acc}" stroke-width="1.6" opacity="0.9"`)}`;
+
+                      // Level marks on the front left edge
+                      let marks = '';
+                      for (const q of [0.25, 0.5, 0.75, 1].map(f => f * CAP)) {
+                        let a = 0, b = H; const t = q / CAP * vol(H);
+                        for (let i = 0; i < 22; i++) { const m = (a + b) / 2; if (vol(m) < t) a = m; else b = m; }
+                        const h = half(a), p = P(-h.w, -h.d, a);
+                        marks += `<path d="M${p.x} ${p.y}h-9" stroke="#8f8f8f" stroke-width="1.2"/>`
+                          + `<text x="${p.x - 13}" y="${p.y + 4}" text-anchor="end" font-size="11" fill="#b5b5b5">${Math.round(q)}</text>`;
+                      }
+
+                      const glass = 'fill="#ffffff" fill-opacity="0.04" stroke="#8c8c8c" stroke-width="1.3" stroke-linejoin="round"';
+                      const steel = 'stroke="#4a4a4a" stroke-width="1" stroke-linejoin="round"';
+                      const heat = kg === null ? '—' : kg.toLocaleString('en-GB', { maximumFractionDigits: 1 });
+                      const calib = cum >= 60 ? `Factor ${coef.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 3 })}`
+                        : `Calibration ${Math.round(cum)} / 60 kg`;
+                      return `<svg viewBox="0 0 360 330" width="100%" role="img" aria-label="Hopper: ${heat} kg" font-family="inherit">
+                        <defs>
+                          <clipPath id="gf">${poly(sideL, '')}</clipPath>
+                          <clipPath id="gr">${poly(sideR, '')}</clipPath>
+                          <clipPath id="gt">${poly(top, '')}</clipPath>
+                          <radialGradient id="gc"><stop offset="0" stop-color="#1c0f04" stop-opacity="0.72"/><stop offset="1" stop-color="#1c0f04" stop-opacity="0"/></radialGradient>
+                          <radialGradient id="gg"><stop offset="0" stop-color="${acc}" stop-opacity="0.34"/><stop offset="1" stop-color="${acc}" stop-opacity="0"/></radialGradient>
+                        </defs>
+                        <ellipse cx="${CX}" cy="300" rx="110" ry="26" fill="url(#gg)"/>
+                        ${poly([rh.bl, rh.br, rf.br, rf.bl], `fill="#262626" ${steel}`)}
+                        ${poly([rh.fl, rh.bl, rf.bl, rf.fl], `fill="#1d1d1d" ${steel}`)}
+                        ${poly([rf.bl, rf.br, r0.br, r0.bl], `fill="#202020" ${steel}`)}
+                        ${poly([rf.fl, rf.bl, r0.bl, r0.fl], `fill="#181818" ${steel}`)}
+                        ${body}
+                        ${poly([rh.fl, rh.fr, rf.fr, rf.fl], glass)}
+                        ${poly([rh.fr, rh.br, rf.br, rf.fr], glass)}
+                        ${poly([rf.fl, rf.fr, r0.fr, r0.fl], glass)}
+                        ${poly([rf.fr, rf.br, r0.br, r0.fr], glass)}
+                        ${poly([rh.fl, rh.fr, rh.br, rh.bl], 'fill="none" stroke="#c4c4c4" stroke-width="2.4" stroke-linejoin="round"')}
+                        ${marks}
+                        <text x="350" y="46" text-anchor="end" font-size="13" fill="#b5b5b5" letter-spacing="1.5">PELLETS</text>
+                        <text x="350" y="222" text-anchor="end" font-size="46" font-weight="700" fill="${acc}">${heat}</text>
+                        <text x="350" y="244" text-anchor="end" font-size="15" fill="#e8e8e8">${kg === null ? 'waiting for a refill' : `kg · ${Math.round(frac * 100)} %`}</text>
+                        <text x="350" y="290" text-anchor="end" font-size="12" fill="#b5b5b5">${calib}</text>
+                      </svg>`;
+                    ]]]
+                styles:
+                  grid:
+                    - grid-template-areas: '"hopper"'
+                    - grid-template-columns: 1fr
+                  card:
+                    - padding: 8px 10px
+                    - background: linear-gradient(180deg,#161616,#0b0b0b)
+                    - border: '1px solid #414141'
+                    - border-radius: 16px
+                  custom_fields:
+                    hopper:
+                      - width: 100%
+                      - max-width: 440px
+                      - justify-self: center
+              - type: horizontal-stack
+                cards:
+                  - type: custom:button-card
+                    entity: input_button.pellets_bag
+                    name: Bag poured
+                    icon: mdi:sack
+                    show_state: false
+                    tap_action:
+                      action: call-service
+                      service: input_button.press
+                      target:
+                        entity_id: input_button.pellets_bag
+                      confirmation:
+                        text: "Add a whole bag?"
+                    styles:
+                      card:
+                        - height: 84px
+                        - background: '#141414'
+                        - border: '1px solid #414141'
+                        - border-radius: 14px
+                      icon:
+                        - color: '#ff8a1f'
+                        - width: 28px
+                      name:
+                        - color: '#e8e8e8'
+                        - font-size: 14px
+                  - type: custom:button-card
+                    entity: input_button.pellets_full
+                    name: Hopper full
+                    icon: mdi:arrow-collapse-up
+                    show_state: false
+                    tap_action:
+                      action: call-service
+                      service: input_button.press
+                      target:
+                        entity_id: input_button.pellets_full
+                      confirmation:
+                        text: "Hopper filled to the brim, and poured weight entered?"
+                    styles:
+                      card:
+                        - height: 84px
+                        - background: '#141414'
+                        - border: '1px solid #414141'
+                        - border-radius: 14px
+                      icon:
+                        - color: '#ff8a1f'
+                        - width: 28px
+                      name:
+                        - color: '#e8e8e8'
+                        - font-size: 14px
+              - type: entities
+                title: ⚖️  Pellet calibration
+                entities:
+                  - entity: input_number.pellets_poured
+                    name: Poured since last full hopper
+                  - entity: input_number.pellets_counter_at_full
+                    name: FireNet counter at last full hopper
+                  - entity: sensor.pellets_factor
+                    name: Factor
+                  - entity: input_button.pellets_reset_calibration
+                    name: Reset
+                card_mod:
+                  style: |
+                    ha-card {border:1px solid #414141!important;border-radius:16px!important;background:linear-gradient(145deg,#111,#050505)!important;color:#fff!important;--primary-text-color:#fff;--secondary-text-color:#fff;}
+                    .card-header {color:#fff!important;font-size:17px!important;font-weight:800!important;line-height:1.2!important;padding:12px 16px 4px!important;}
+                    #states {display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 18px!important;padding:2px 14px 8px!important;}
+                    #states > * {margin:0!important;min-width:0;}
+                    #states > :nth-child(1) {grid-column:1 / -1;}
+                    #states > :nth-child(2) {grid-column:1 / -1;}
+                    ha-icon {color:#ff8500!important;}
+                    @media (max-width: 500px) {#states {grid-template-columns:minmax(0,1fr);}}
           - type: custom:apexcharts-card
             view_layout:
               grid-area: pelletsday
@@ -1435,7 +1647,7 @@ views:
               colorize_states: true
             apex_config:
               chart:
-                height: 270
+                height: 210
                 background: transparent
                 toolbar:
                   show: false
@@ -1521,7 +1733,7 @@ views:
               colorize_states: true
             apex_config:
               chart:
-                height: 270
+                height: 210
                 background: transparent
                 toolbar:
                   show: false
@@ -1608,7 +1820,7 @@ views:
               start: day
             apex_config:
               chart:
-                height: 200
+                height: 170
                 background: transparent
                 toolbar:
                   show: false
@@ -1675,7 +1887,7 @@ views:
               start: day
             apex_config:
               chart:
-                height: 200
+                height: 170
                 background: transparent
                 toolbar:
                   show: false
@@ -1730,46 +1942,83 @@ views:
               style: >-
                 ha-card {border:1px solid
                 #414141!important;border-radius:16px!important;background:linear-gradient(145deg,#111,#050505)!important;color:#fff!important;--primary-text-color:#fff;--secondary-text-color:#fff;}
-          - type: entities
-            title: Advanced settings
+          - type: custom:button-card
             view_layout:
               grid-area: advanced
-            entities:
-              - entity: number.my_stove_room_power_request
-                name: Room power request
-              - entity: number.my_stove_set_back_temperature
-                name: Stove set-back temperature
-              - entity: number.my_stove_set_frost_protection_temperature
-                name: Frost protection temperature
-              - entity: number.my_stove_temperature_offset
-                name: Temperature offset
-              - entity: number.rika_regulator_maximum_power
-                name: Maximum power
-              - entity: number.rika_regulator_minimum_power
-                name: Minimum power
-              - entity: number.rika_regulator_inertia_anticipation
-                name: Inertia anticipation
-              - entity: number.rika_regulator_modulation_band
-                name: Modulation band
-              - entity: number.rika_regulator_hysteresis
-                name: Hysteresis
-              - entity: number.rika_regulator_startup_power
-                name: Startup power
-              - entity: number.rika_regulator_startup_power_duration
-                name: Startup power duration
-              - entity: number.rika_regulator_relaunch_gap
-                name: Relaunch gap
-              - entity: number.rika_regulator_relaunch_power
-                name: Relaunch power
-              - entity: number.rika_regulator_minimum_run_time
-                name: Minimum run time
-              - entity: number.rika_regulator_minimum_off_time
-                name: Minimum off time
-              - entity: number.rika_regulator_anticipated_start_max_lead
-                name: Anticipated start max lead
-              - entity: number.rika_regulator_firenet_priority_max_duration
-                name: FireNet priority max duration
-            card_mod:
-              style: >-
-                ha-card {border:1px solid
-                #414141!important;border-radius:14px!important;background:#090909!important;color:#fff!important;--primary-text-color:#fff;--secondary-text-color:#fff;}
+            name: Advanced settings
+            icon: mdi:tune-variant
+            tap_action:
+              action: fire-dom-event
+              browser_mod:
+                service: browser_mod.popup
+                data:
+                  title: 🎚️ Advanced settings
+                  size: normal
+                  content:
+                    type: entities
+                    show_header_toggle: false
+                    entities:
+                      - type: section
+                        label: Power and modulation
+                      - entity: number.rika_regulator_maximum_power
+                        name: Maximum power
+                      - entity: number.rika_regulator_minimum_power
+                        name: Minimum power
+                      - entity: number.rika_regulator_inertia_anticipation
+                        name: Inertia anticipation
+                      - entity: number.rika_regulator_modulation_band
+                        name: Modulation band
+                      - entity: number.rika_regulator_hysteresis
+                        name: Hysteresis
+                      - type: section
+                        label: Start and relaunch
+                      - entity: number.rika_regulator_startup_power
+                        name: Startup power
+                      - entity: number.rika_regulator_startup_power_duration
+                        name: Startup power duration
+                      - entity: number.rika_regulator_relaunch_gap
+                        name: Relaunch gap
+                      - entity: number.rika_regulator_relaunch_power
+                        name: Relaunch power
+                      - type: section
+                        label: Durations and priorities
+                      - entity: number.rika_regulator_minimum_run_time
+                        name: Minimum run time
+                      - entity: number.rika_regulator_minimum_off_time
+                        name: Minimum off time
+                      - entity: number.rika_regulator_anticipated_start_max_lead
+                        name: Anticipated start max lead
+                      - entity: number.rika_regulator_firenet_priority_max_duration
+                        name: FireNet priority max duration
+                      - type: section
+                        label: Stove native settings
+                      - entity: number.my_stove_room_power_request
+                        name: Room power request
+                      - entity: number.my_stove_set_back_temperature
+                        name: Stove set-back temperature
+                      - entity: number.my_stove_set_frost_protection_temperature
+                        name: Frost protection temperature
+                      - entity: number.my_stove_temperature_offset
+                        name: Temperature offset
+                    card_mod:
+                      style: |
+                        ha-card {border:1px solid #414141!important;border-radius:14px!important;background:#090909!important;color:#fff!important;--primary-text-color:#fff;--secondary-text-color:#fff;}
+            styles:
+              card:
+                - height: 56px
+                - border: '1px solid #414141'
+                - border-radius: 16px
+                - background: linear-gradient(145deg,#111,#050505)
+                - color: '#fff'
+                - padding: 6px 16px
+              grid:
+                - grid-template-areas: '"i n"'
+                - grid-template-columns: 34px 1fr
+                - column-gap: 8px
+              icon:
+                - width: 24px
+                - color: '#ff8500'
+              name:
+                - justify-self: start
+                - font-size: 16px
+                - font-weight: '800'

@@ -1,0 +1,261 @@
+# Stock de granulés RIKA - niveau estimé avec étalonnage (package Home Assistant)
+#
+# 1. Remplacez « my_stove_my_stove » par le nom de votre poêle (capteur de consommation Rika Firenet).
+# 2. Réglez la capacité de la trémie, le poids d'un sac et le seuil d'alerte dans « initial » ci-dessous.
+# 3. Pour recevoir les alertes sur votre téléphone, remplacez notify.persistent_notification
+#    par notify.mobile_app_<votre_telephone>.
+# 4. Copiez ce fichier dans /config/packages/ et redémarrez Home Assistant. configuration.yaml doit contenir :
+#      homeassistant:
+#        packages: !include_dir_named packages
+#
+# Stock       = niveau de référence - coefficient x consommation FireNet depuis
+# Coefficient = kg réellement versés / kg comptés par FireNet, entre deux pleins
+#
+# À chaque remplissage :
+#   - un sac entier versé           -> « Sac versé »
+#   - une autre quantité            -> corriger « Versé depuis le dernier plein »
+#   - trémie remplie à ras bord     -> « Plein fait » (en dernier)
+
+input_number:
+  pellets_capacity:
+    name: "Capacité de la trémie"
+    initial: 40
+    min: 1
+    max: 500
+    step: 1
+    mode: box
+    unit_of_measurement: "kg"
+  pellets_bag_weight:
+    name: "Poids d'un sac"
+    initial: 15
+    min: 1
+    max: 100
+    step: 0.5
+    mode: box
+    unit_of_measurement: "kg"
+  pellets_alert_level:
+    name: "Alerte niveau bas"
+    initial: 30
+    min: 0
+    max: 100
+    step: 1
+    mode: box
+    unit_of_measurement: "%"
+  pellets_reference_stock:
+    name: "Granulés - niveau de référence"
+    min: 0
+    max: 500
+    step: 0.01
+    mode: box
+    unit_of_measurement: "kg"
+  pellets_reference_counter:
+    name: "Granulés - compteur de référence"
+    min: 0
+    max: 1000000
+    step: 0.01
+    mode: box
+    unit_of_measurement: "kg"
+  pellets_counter_at_full:
+    name: "Compteur FireNet au dernier plein"
+    icon: mdi:counter
+    min: 0
+    max: 1000000
+    step: 0.01
+    mode: box
+    unit_of_measurement: "kg"
+  pellets_poured:
+    name: "Versé depuis le dernier plein"
+    icon: mdi:sack
+    min: 0
+    max: 1000
+    step: 0.1
+    mode: box
+    unit_of_measurement: "kg"
+  pellets_total_poured:
+    name: "Étalonnage - total versé"
+    min: 0
+    max: 1000000
+    step: 0.01
+    mode: box
+    unit_of_measurement: "kg"
+  pellets_total_counted:
+    name: "Étalonnage - total compté par FireNet"
+    min: 0
+    max: 1000000
+    step: 0.01
+    mode: box
+    unit_of_measurement: "kg"
+
+input_button:
+  pellets_full:
+    name: "Plein fait"
+    icon: mdi:arrow-collapse-up
+  pellets_bag:
+    name: "Sac versé"
+    icon: mdi:sack
+  pellets_reset_calibration:
+    name: "Recommencer l'étalonnage"
+    icon: mdi:restart
+
+template:
+  - sensor:
+      - name: Pellets factor
+        unique_id: pellets_factor
+        icon: mdi:scale-balance
+        state_class: measurement
+        # 1 tant que l'étalonnage porte sur moins de 60 kg
+        state: >
+          {% set p = states('input_number.pellets_total_poured') | float(0) %}
+          {% set c = states('input_number.pellets_total_counted') | float(0) %}
+          {{ (p / c) | round(3) if c >= 60 else 1 }}
+      - name: Pellets remaining
+        unique_id: pellets_remaining
+        icon: mdi:grain
+        unit_of_measurement: kg
+        state_class: measurement
+        # Indisponible tant que « Plein fait » n'a jamais été appuyé
+        availability: >
+          {{ has_value('sensor.my_stove_my_stove_stove_consumption')
+             and states('input_number.pellets_reference_counter') | float(0) > 0 }}
+        state: >
+          {% set burnt = states('sensor.my_stove_my_stove_stove_consumption') | float(0)
+             - states('input_number.pellets_reference_counter') | float(0) %}
+          {% set factor = states('sensor.pellets_factor') | float(1) %}
+          {% set ref = states('input_number.pellets_reference_stock') | float(0) %}
+          {% set capacity = states('input_number.pellets_capacity') | float(40) %}
+          {{ [0, [capacity, ref - factor * burnt] | min] | max | round(1) }}
+      - name: Pellets level
+        unique_id: pellets_level
+        icon: mdi:gauge
+        unit_of_measurement: "%"
+        state_class: measurement
+        availability: "{{ has_value('sensor.pellets_remaining') }}"
+        state: >
+          {{ (states('sensor.pellets_remaining') | float(0)
+              / states('input_number.pellets_capacity') | float(40) * 100) | round }}
+
+automation:
+  - id: pellets_bag_poured
+    alias: "Granulés - sac versé"
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: input_button.pellets_bag
+        not_from: unavailable
+        not_to: [unavailable, unknown]
+    conditions:
+      - condition: template
+        value_template: "{{ has_value('sensor.pellets_remaining') }}"
+    actions:
+      - variables:
+          bag: "{{ states('input_number.pellets_bag_weight') | float(15) }}"
+          counter: "{{ states('sensor.my_stove_my_stove_stove_consumption') | float }}"
+          stock: "{{ [states('input_number.pellets_capacity') | float(40), states('sensor.pellets_remaining') | float + bag] | min }}"
+          poured: "{{ states('input_number.pellets_poured') | float(0) + bag }}"
+      - action: input_number.set_value
+        target: {entity_id: input_number.pellets_reference_stock}
+        data: {value: "{{ stock }}"}
+      - action: input_number.set_value
+        target: {entity_id: input_number.pellets_reference_counter}
+        data: {value: "{{ counter }}"}
+      - action: input_number.set_value
+        target: {entity_id: input_number.pellets_poured}
+        data: {value: "{{ poured }}"}
+
+  - id: pellets_hopper_full
+    alias: "Granulés - plein fait"
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: input_button.pellets_full
+        not_from: unavailable
+        not_to: [unavailable, unknown]
+    conditions:
+      - condition: template
+        value_template: "{{ has_value('sensor.my_stove_my_stove_stove_consumption') }}"
+    actions:
+      - variables:
+          counter: "{{ states('sensor.my_stove_my_stove_stove_consumption') | float }}"
+          previous: "{{ states('input_number.pellets_counter_at_full') | float(0) }}"
+          poured: "{{ states('input_number.pellets_poured') | float(0) }}"
+          counted: "{{ counter - previous if previous > 0 else 0 }}"
+          plausible: "{{ counted > 0 and 0.6 <= poured / counted <= 1.6 }}"
+      - action: input_number.set_value
+        target: {entity_id: input_number.pellets_reference_stock}
+        data: {value: "{{ states('input_number.pellets_capacity') | float(40) }}"}
+      - action: input_number.set_value
+        target: {entity_id: input_number.pellets_reference_counter}
+        data: {value: "{{ counter }}"}
+      - action: input_number.set_value
+        target: {entity_id: input_number.pellets_counter_at_full}
+        data: {value: "{{ counter }}"}
+      - action: input_number.set_value
+        target: {entity_id: input_number.pellets_poured}
+        data: {value: "0"}
+      - choose:
+          # Mesure plausible : elle compte pour l'étalonnage
+          - conditions: "{{ plausible }}"
+            sequence:
+              - action: input_number.set_value
+                target: {entity_id: input_number.pellets_total_poured}
+                data: {value: "{{ states('input_number.pellets_total_poured') | float(0) + poured }}"}
+              - action: input_number.set_value
+                target: {entity_id: input_number.pellets_total_counted}
+                data: {value: "{{ states('input_number.pellets_total_counted') | float(0) + counted }}"}
+          # Oubli probable : le plein est enregistré, pas l'étalonnage
+          - conditions: "{{ counted >= 3 }}"
+            sequence:
+              - action: notify.persistent_notification
+                data:
+                  title: "Plein de granulés enregistré"
+                  message: >-
+                    Pas pris en compte pour l'étalonnage : {{ poured | round(1) }} kg versés pour {{ counted | round(1) }} kg comptés par FireNet.
+
+  # « Compteur FireNet au dernier plein » corrigé à la main :
+  # le stock repart d'une trémie pleine à cette valeur
+  - id: pellets_last_refill_corrected
+    alias: "Granulés - correction du dernier plein"
+    triggers:
+      - trigger: state
+        entity_id: input_number.pellets_counter_at_full
+        not_to: [unavailable, unknown]
+    conditions:
+      - condition: template
+        value_template: "{{ trigger.to_state.context.user_id is not none }}"
+    actions:
+      - action: input_number.set_value
+        target: {entity_id: input_number.pellets_reference_stock}
+        data: {value: "{{ states('input_number.pellets_capacity') | float(40) }}"}
+      - action: input_number.set_value
+        target: {entity_id: input_number.pellets_reference_counter}
+        data: {value: "{{ trigger.to_state.state | float }}"}
+
+  - id: pellets_restart_calibration
+    alias: "Granulés - recommencer l'étalonnage"
+    triggers:
+      - trigger: state
+        entity_id: input_button.pellets_reset_calibration
+        not_from: unavailable
+        not_to: [unavailable, unknown]
+    actions:
+      - action: input_number.set_value
+        target: {entity_id: input_number.pellets_total_poured}
+        data: {value: "0"}
+      - action: input_number.set_value
+        target: {entity_id: input_number.pellets_total_counted}
+        data: {value: "0"}
+
+  - id: pellets_low_level
+    alias: "Granulés - alerte niveau bas"
+    triggers:
+      - trigger: template
+        value_template: >
+          {{ has_value('sensor.pellets_level') and states('sensor.pellets_level') | float(100)
+             <= states('input_number.pellets_alert_level') | float(30) }}
+        for: "00:05:00"
+    actions:
+      - action: notify.persistent_notification
+        data:
+          title: "Poêle à granulés"
+          message: >-
+            Trémie à {{ states('sensor.pellets_level') }} % : il reste environ {{ states('sensor.pellets_remaining') }} kg de granulés.

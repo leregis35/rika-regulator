@@ -133,6 +133,29 @@ orangem Schein angezeigt).
 Die Entitäts-IDs hängen vom Namen und von der Sprache ab, mit der die Integration hinzugefügt
 wurde; prüfen Sie sie unter Einstellungen → Geräte & Dienste.
 
+## Pelletvorrat (3D-Behälter)
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/leregis35/rika-regulator/main/docs/screenshots/hopper.png" width="520" alt="Pelletbehälter in 3D">
+</p>
+
+Ein optionales Home-Assistant-Package schätzt die verbleibenden Pellets; das komplette
+Dashboard zeigt sie als 3D-Behälter. Im Behälter ist kein Sensor nötig: Der Vorrat wird aus
+dem FireNet-Verbrauchszähler berechnet und mit einem Faktor korrigiert, der aus Ihren
+Nachfüllungen gelernt wird.
+
+1. Kopieren Sie [`examples/pellet_stock/pellet_stock_de.yaml`](examples/pellet_stock/pellet_stock_de.yaml)
+   nach `/config/packages/`, stellen Sie Ofennamen, Behälterkapazität (Standard 40 kg),
+   Sackgewicht und Warnschwelle ein und starten Sie neu.
+2. Füllen Sie den Behälter randvoll und drücken Sie **Behälter voll**.
+3. Drücken Sie bei jedem Nachfüllen **Sack eingefüllt** für einen ganzen Sack oder passen Sie
+   **Eingefüllt seit letzter Vollfüllung** an. Ist der Behälter randvoll, drücken Sie
+   **Behälter voll**.
+
+Der Faktor gilt, sobald FireNet zwischen Vollfüllungen 60 kg gezählt hat. Bei 30 % wird eine
+Meldung gesendet (standardmäßig in Home Assistant; die Datei erklärt, wie Sie sie auf dem Handy
+erhalten). Der Füllstand ist eine Schätzung, die Behälterform ist schematisch.
+
 ## Haftungsausschluss
 
 Diese Integration sendet Befehle an ein Heizgerät. Sie ersetzt nicht die Sicherheitsfunktionen
