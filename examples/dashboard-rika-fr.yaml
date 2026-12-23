@@ -672,8 +672,6 @@ views:
               - entity: switch.rika_regulator_firenet_priority
                 name: Priorité FireNet
                 icon: mdi:hand-back-right
-              - entity: datetime.rika_regulator_away_return
-                name: Retour de vacances
               - entity: switch.rika_regulator_anticipated_start
                 name: Démarrage anticipé
               - entity: sensor.rika_regulator_anticipated_start_time
@@ -796,12 +794,112 @@ views:
                 name: Vacances
                 icon: mdi:bag-suitcase
                 show_state: false
+                show_label: true
+                label: >-
+                  [[[ const r = states['datetime.rika_regulator_away_return']?.state;
+                  if (entity.state !== 'away' || !r || ['unknown','unavailable'].includes(r)) return '';
+                  return 'retour ' + new Date(r).toLocaleString('fr-FR', {weekday: 'short',
+                  day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}); ]]]
                 tap_action:
-                  action: javascript
-                  javascript: >
-                    [[[ hass.callService('select', 'select_option', {entity_id:
-                    entity.entity_id, option: entity.state === 'away' ? 'auto' :
-                    'away'}); ]]]
+                  action: fire-dom-event
+                  browser_mod:
+                    service: browser_mod.popup
+                    data:
+                      title: 🧳 Mode Vacances
+                      size: normal
+                      content:
+                        type: vertical-stack
+                        cards:
+                          - type: entities
+                            show_header_toggle: false
+                            entities:
+                              - entity: datetime.rika_regulator_away_return
+                                name: Retour de vacances
+                            card_mod:
+                              style: >-
+                                ha-card {border:1px solid #414141!important;border-radius:14px!important;background:#090909!important;color:#fff!important;--primary-text-color:#fff;--secondary-text-color:#ddd;}
+                          - type: grid
+                            columns: 2
+                            square: false
+                            cards:
+                              - type: custom:button-card
+                                entity: select.rika_regulator_mode
+                                name: Activer les vacances
+                                icon: mdi:bag-suitcase
+                                show_state: false
+                                tap_action:
+                                  action: perform-action
+                                  perform_action: select.select_option
+                                  target:
+                                    entity_id: select.rika_regulator_mode
+                                  data:
+                                    option: away
+                                  confirmation:
+                                    text: Passer en mode Vacances ?
+                                styles:
+                                  card:
+                                    - height: 72px
+                                    - border-radius: 14px
+                                    - border: '1px solid #454545'
+                                    - background: linear-gradient(145deg,#111,#050505)
+                                    - color: '#fff'
+                                  icon:
+                                    - width: 26px
+                                    - color: '#ff8500'
+                                  name:
+                                    - font-size: 13px
+                                    - font-weight: '800'
+                                state:
+                                  - value: away
+                                    styles:
+                                      card:
+                                        - border: '2px solid #65ef42'
+                                        - background: linear-gradient(145deg,#244b25,#0b1b0d)
+                                      icon:
+                                        - color: '#65ef42'
+                              - type: custom:button-card
+                                entity: select.rika_regulator_mode
+                                name: Revenir au planning
+                                icon: mdi:calendar-clock
+                                show_state: false
+                                tap_action:
+                                  action: perform-action
+                                  perform_action: select.select_option
+                                  target:
+                                    entity_id: select.rika_regulator_mode
+                                  data:
+                                    option: auto
+                                  confirmation:
+                                    text: Quitter le mode Vacances et revenir au planning ?
+                                styles:
+                                  card:
+                                    - height: 72px
+                                    - border-radius: 14px
+                                    - border: '1px solid #454545'
+                                    - background: linear-gradient(145deg,#111,#050505)
+                                    - color: '#fff'
+                                  icon:
+                                    - width: 26px
+                                    - color: '#ff8500'
+                                  name:
+                                    - font-size: 13px
+                                    - font-weight: '800'
+                                state:
+                                  - value: auto
+                                    styles:
+                                      card:
+                                        - border: '2px solid #65ef42'
+                                        - background: linear-gradient(145deg,#244b25,#0b1b0d)
+                                      icon:
+                                        - color: '#65ef42'
+                          - type: markdown
+                            content: >-
+                              À la date de retour, le planning reprend seul (avec le démarrage anticipé, la maison est chaude à l'arrivée). Une prise de main depuis FireNet pendant les vacances dure 24 h au maximum.
+                            card_mod:
+                              style: >-
+                                ha-card {background:transparent;border:0;box-shadow:none;color:#bbb;font-size:13px;}
+                hold_action:
+                  action: more-info
                 styles:
                   card:
                     - height: 88px
@@ -814,11 +912,15 @@ views:
                     - font-size: 14px
                     - font-weight: '800'
                     - color: white
+                  label:
+                    - font-size: 11px
+                    - color: '#8dff79'
                   icon:
                     - width: 30px
                     - color: '#ff8500'
                 triggers_update:
                   - switch.rika_regulator_firenet_priority
+                  - datetime.rika_regulator_away_return
                 state:
                   - operator: template
                     value: >-
@@ -1364,6 +1466,7 @@ views:
                   - switch.rika_regulator_firenet_priority
                   - switch.rika_regulator_on_off
                   - binary_sensor.rika_regulator_comfort_period
+                  - datetime.rika_regulator_away_return
                 label: |-
                   [[[
                     const sp = states['sensor.rika_regulator_active_setpoint'];
@@ -1375,7 +1478,8 @@ views:
                     if (states['switch.rika_regulator_firenet_priority']?.state === 'on') return 'SUSPENDU · PRIORITÉ FIRENET';
                     const nx = states['binary_sensor.rika_regulator_comfort_period']?.attributes?.next_change;
                     const next = (entity.state === 'auto' && nx) ? `<br>Prochaine bascule : ${new Date(nx).toLocaleString('fr-FR', {weekday: 'short', hour: '2-digit', minute: '2-digit'})}` : '';
-                    return `${entity.state === 'auto' ? 'ACTIF' : 'IGNORÉ'} · MODE : ${eff}${temp}${next}`;
+                    if (entity.state === 'away') { const r = states['datetime.rika_regulator_away_return']?.state; const d = (r && !['unknown','unavailable'].includes(r)) ? new Date(r) : null; return `EN PAUSE · VACANCES${temp}<br>${d ? 'Retour : ' + d.toLocaleString('fr-FR', {weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}) : 'Retour non défini'}`; }
+                    return `${entity.state === 'auto' ? 'ACTIF' : 'EN PAUSE'} · MODE : ${eff}${temp}${next}`;
                   ]]]
                 tap_action:
                   action: navigate
