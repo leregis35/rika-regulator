@@ -81,6 +81,11 @@
         "name": "Plage Confort"
       }
     },
+    "datetime": {
+      "away_return": {
+        "name": "Retour de vacances"
+      }
+    },
     "switch": {
       "stove_on": {
         "name": "Marche"

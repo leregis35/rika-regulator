@@ -672,6 +672,8 @@ views:
               - entity: switch.rika_regulator_firenet_priority
                 name: FireNet priority
                 icon: mdi:hand-back-right
+              - entity: datetime.rika_regulator_away_return
+                name: Away return
               - entity: switch.rika_regulator_anticipated_start
                 name: Anticipated start
               - entity: sensor.rika_regulator_anticipated_start_time

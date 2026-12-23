@@ -34,6 +34,11 @@ Sollwert sanft zu erreichen und zu halten – mit weniger Ein/Aus-Zyklen und wen
   Höchstdauer oder sobald Sie in HA eingreifen.
 - **Modi**: Auto (Zeitplan), Komfort, Eco, Homeoffice (endet automatisch zur gewählten
   Uhrzeit, standardmäßig 17:30), Urlaub. **Boost**-Schalter.
+- **Rückkehr aus dem Urlaub**: Datum und Uhrzeit der Rückkehr vor der Abreise einstellen; der
+  Urlaubsmodus endet von selbst (zurück auf Auto) und mit dem vorausschauenden Start hat das
+  Haus bei Ihrer Ankunft den Komfort-Sollwert. Im Urlaubsmodus behält eine Änderung über
+  FireNet (z. B. bei früherer Rückkehr) **24 h** statt 3 h Vorrang, auch über Zeitplanwechsel
+  hinweg; danach übernimmt Home Assistant wieder.
 - **Ein/Aus-Hauptschalter**: aus = Ofen aus und nichts startet ihn mehr (Zeitplan,
   vorausschauender Start, Boost), bis er wieder eingeschaltet wird. Ein Start über die
   FireNet-App bleibt möglich.

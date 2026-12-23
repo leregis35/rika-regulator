@@ -33,6 +33,7 @@ from homeassistant.util import dt as dt_util
 
 from . import logic
 from .const import (
+    AWAY_FIRENET_MAX_H,
     COMMAND_DELAY_S,
     CONF_BOOST_DURATION,
     CONF_CLIMATE,
@@ -204,6 +205,10 @@ class RikaRegulator:
         self.settings = _restore(logic.Settings, data.get("settings"))
         self.memory = _restore(logic.Memory, data.get("memory"))
         self.preheat_enabled = bool(data.get("preheat_enabled", False))
+        away_until = data.get("away_until")
+        self.away_until: float | None = (
+            float(away_until) if isinstance(away_until, (int, float)) else None
+        )
         self.preheat_max_lead_h = float(
             data.get("preheat_max_lead_h", DEFAULT_PREHEAT_MAX_LEAD_H)
         )
@@ -281,6 +286,7 @@ class RikaRegulator:
             "settings": asdict(self.settings),
             "memory": asdict(self.memory),
             "preheat_enabled": self.preheat_enabled,
+            "away_until": self.away_until,
             "preheat_max_lead_h": self.preheat_max_lead_h,
             "rise_samples": [asdict(sample) for sample in self.rise_samples],
             "stop_samples": [asdict(sample) for sample in self.stop_samples],
@@ -609,13 +615,26 @@ class RikaRegulator:
             now = time.time()
             if self.boost_until and now >= self.boost_until:
                 self.boost_until = 0.0
-            if self.firenet and now - self.firenet_since >= self.firenet_max_h * 3600:
+            away = self.mode == logic.MODE_SELECT_AWAY
+            max_h = AWAY_FIRENET_MAX_H if away else self.firenet_max_h
+            if self.firenet and now - self.firenet_since >= max_h * 3600:
                 self._release_firenet_now(now)
 
             previous_period = self.comfort_period
             self._update_schedule()
+            if away and self.away_until is not None and now >= self._away_end(now):
+                # Back from holidays: the schedule takes over again (and the
+                # anticipated start heats for the arrival when enabled).
+                _LOGGER.info("Away mode ends (return at %s)", self.away_return)
+                self.mode = logic.MODE_SELECT_AUTO
+                self.away_until = None
+                if self.firenet:
+                    self._release_firenet_now(now)
+                self._update_schedule()
+                self._save()
             if (
                 self.firenet
+                and self.mode != logic.MODE_SELECT_AWAY
                 and previous_period is not None
                 and self.comfort_period is not None
                 and previous_period != self.comfort_period
@@ -715,8 +734,13 @@ class RikaRegulator:
             persistent_notification.async_create(
                 self.hass,
                 f"{self.name}: the stove was changed outside Home Assistant "
-                f"(FireNet app or stove panel). Regulation paused until the next "
-                f"schedule change, at most {self.firenet_max_h:g} h.",
+                f"(FireNet app or stove panel). Regulation paused "
+                + (
+                    f"for at most {AWAY_FIRENET_MAX_H:g} h (Away mode), or until the "
+                    "return date or another mode chosen in Home Assistant."
+                    if self.mode == logic.MODE_SELECT_AWAY
+                    else f"until the next schedule change, at most {self.firenet_max_h:g} h."
+                ),
                 title="RIKA Regulator: FireNet priority",
                 notification_id=self._notification_id,
             )
@@ -869,7 +893,57 @@ class RikaRegulator:
         self.mode = mode
         if mode == logic.MODE_SELECT_AWAY:
             self.boost_until = 0.0
+            if self.away_until is not None and self.away_until <= time.time():
+                self.away_until = None  # stale return date from a previous trip
+        else:
+            self.away_until = None
         await self.async_release_firenet()
+
+    @property
+    def away_return(self) -> datetime | None:
+        """Return date of the Away mode (local time), if any."""
+        if self.away_until is None:
+            return None
+        return dt_util.as_local(dt_util.utc_from_timestamp(self.away_until))
+
+    async def async_set_away_return(self, value: datetime) -> None:
+        """Set the return date; the Away mode ends then (Auto)."""
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=dt_util.get_default_time_zone())
+        self.away_until = value.timestamp()
+        self._save()
+        await self.async_evaluate()
+
+    def _comfort_at(self, timestamp: float) -> bool:
+        """Whether the schedule is in a comfort period at a given time."""
+        if self.schedule_id:
+            week = self._ha_week
+        else:
+            week = self.week
+        if week is None:
+            return True
+        moment = dt_util.as_local(dt_util.utc_from_timestamp(timestamp))
+        on, _ = logic.schedule_state(week, moment.weekday(), moment.hour * 60 + moment.minute)
+        return on
+
+    def _away_end(self, now: float) -> float:
+        """When to leave the Away mode: the return date, or earlier when the
+        anticipated start is enabled and the return falls in a comfort period,
+        so that the house is warm on arrival."""
+        end = self.away_until
+        assert end is not None
+        temp = self.room_temp
+        if not self.preheat_enabled or temp is None or not self._comfort_at(end):
+            return end
+        rate, lag = logic.estimate_rate(self.rise_samples, self.outdoor_temp)
+        minutes = logic.preheat_duration_min(
+            temp,
+            self.setpoints.comfort - logic.PREHEAT_TARGET_MARGIN,
+            rate,
+            lag,
+            self.preheat_max_lead_h,
+        )
+        return end - minutes * 60
 
     def get_number(self, key: str) -> float:
         """Value of a number entity."""

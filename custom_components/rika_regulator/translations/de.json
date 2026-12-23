@@ -81,6 +81,11 @@
         "name": "Komfortzeit"
       }
     },
+    "datetime": {
+      "away_return": {
+        "name": "Rückkehr aus dem Urlaub"
+      }
+    },
     "switch": {
       "stove_on": {
         "name": "Ein/Aus"

@@ -22,6 +22,8 @@ DEFAULT_REMOTE_WORK_END = "17:30:00"
 DEFAULT_BOOST_DURATION = 30  # minutes
 DEFAULT_NOTIFICATIONS = True
 DEFAULT_FIRENET_MAX_H = 3.0
+#: In Away mode a FireNet change keeps priority this long (not cut by the schedule).
+AWAY_FIRENET_MAX_H = 24.0
 DEFAULT_PREHEAT_MAX_LEAD_H = 3.0
 
 PLATFORMS: list[Platform] = [
@@ -30,6 +32,7 @@ PLATFORMS: list[Platform] = [
     Platform.SELECT,
     Platform.NUMBER,
     Platform.SENSOR,
+    Platform.DATETIME,
 ]
 
 TICK_SECONDS = 60

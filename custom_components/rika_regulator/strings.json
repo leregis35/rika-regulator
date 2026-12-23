@@ -81,6 +81,11 @@
         "name": "Comfort period"
       }
     },
+    "datetime": {
+      "away_return": {
+        "name": "Away return"
+      }
+    },
     "switch": {
       "stove_on": {
         "name": "On/Off"

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 from dataclasses import replace
 from unittest.mock import patch
 
@@ -511,4 +513,84 @@ async def test_main_switch_on_without_regulation_uses_stove_comfort(hass: HomeAs
     assert [c.data["temperature"] for c in set_temp] == [21.0]
     assert [c.data["preset_mode"] for c in set_preset] == ["comfort"]
     assert [c.data["hvac_mode"] for c in set_hvac] == ["heat"]
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_away_firenet_priority_lasts_24h(hass: HomeAssistant, freezer) -> None:
+    """Away mode: a FireNet change keeps priority across schedule changes and
+    the usual 3 h limit, but Home Assistant takes over again after 24 h."""
+    freezer.move_to(_local("2026-12-07T07:00:00"))  # Monday, comfort period
+    set_stove(hass, room=15.0)
+    entry = await setup_entry(hass, mode="away")
+    reg = entry.runtime_data
+    reg.firenet = True
+    reg.firenet_since = time.time()
+
+    freezer.move_to(_local("2026-12-07T10:30:00"))  # schedule changed, 3.5 h later
+    await reg.async_evaluate()
+    assert reg.firenet
+
+    freezer.move_to(_local("2026-12-08T07:01:00"))  # 24 h later
+    await reg.async_evaluate()
+    assert not reg.firenet
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_away_return_date_switches_back_to_auto(hass: HomeAssistant, freezer) -> None:
+    freezer.move_to(_local("2026-12-07T10:00:00"))  # Monday, eco period
+    set_stove(hass, room=15.0)
+    entry = await setup_entry(hass, mode="away")
+    reg = entry.runtime_data
+    reg.firenet = True
+    reg.firenet_since = time.time()
+    await hass.services.async_call(
+        "datetime", "set_value",
+        {"entity_id": "datetime.rika_regulator_away_return", "datetime": "2026-12-07 12:00:00"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert reg.mode == "away"
+    from homeassistant.util import dt as dt_util
+
+    shown = dt_util.parse_datetime(hass.states.get("datetime.rika_regulator_away_return").state)
+    assert shown == _local("2026-12-07T12:00:00")
+
+    freezer.move_to(_local("2026-12-07T12:00:00"))
+    await reg.async_evaluate()
+    await hass.async_block_till_done()
+    assert reg.mode == "auto" and reg.away_until is None and not reg.firenet
+    assert hass.states.get("select.rika_regulator_mode").state == "auto"
+    assert hass.states.get("datetime.rika_regulator_away_return").state == "unknown"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_away_return_in_comfort_period_starts_early(hass: HomeAssistant, freezer) -> None:
+    """Return at 19:00 (comfort 17:30-22:30) with the anticipated start on:
+    room 16 °C, default learning -> Away ends up to 3 h before the return."""
+    freezer.move_to(_local("2026-12-07T15:00:00"))
+    set_stove(hass, room=16.0)
+    entry = await setup_entry(hass, mode="away")
+    reg = entry.runtime_data
+    reg.preheat_enabled = True
+    await reg.async_set_away_return(_local("2026-12-07T19:00:00"))
+    assert reg.mode == "away"
+
+    freezer.move_to(_local("2026-12-07T16:01:00"))  # 19:00 - 3 h (max lead) passed
+    await reg.async_evaluate()
+    assert reg.mode == "auto"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_leaving_away_clears_return_date(hass: HomeAssistant, freezer) -> None:
+    freezer.move_to(_local("2026-12-07T10:00:00"))
+    set_stove(hass)
+    entry = await setup_entry(hass, mode="away")
+    reg = entry.runtime_data
+    await reg.async_set_away_return(_local("2026-12-20T18:00:00"))
+    await reg.async_set_mode("comfort")
+    assert reg.away_until is None
+    # A stale date from a previous trip does not end a new Away mode at once.
+    reg.away_until = time.time() - 3600
+    await reg.async_set_mode("away")
+    assert reg.away_until is None and reg.mode == "away"
     assert await hass.config_entries.async_unload(entry.entry_id)

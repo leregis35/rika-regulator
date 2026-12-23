@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.7
+- **Away return** date and time: Away mode ends on its own (back to Auto). With the
+  anticipated start enabled, it ends early enough for the house to be at the comfort
+  setpoint on arrival.
+- In Away mode, a FireNet change keeps priority for 24 h (instead of the FireNet priority
+  max duration) and is not cut by schedule changes, so the stove can be controlled from the
+  FireNet app without remote access to Home Assistant.
+
 ## 0.4.1
 - HACS validation now runs with every check enabled. No functional change.
 

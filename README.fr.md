@@ -35,6 +35,11 @@ moins de granulés.
   prochain changement de plage, après une durée maximale, ou dès que vous agissez dans HA.
 - **Modes** : Auto (planning), Confort, Éco, Télétravail (arrêt automatique à l'heure
   choisie, 17 h 30 par défaut), Vacances. Bouton **Boost**.
+- **Retour de vacances** : réglez la date et l'heure de retour avant de partir ; le mode
+  Vacances se termine seul (retour en Auto) et, avec le démarrage anticipé, la maison est à
+  la consigne Confort à votre arrivée. En Vacances, une prise de main depuis FireNet (pour
+  rentrer plus tôt, par exemple) dure **24 h** au lieu de 3 h et ne s'arrête pas aux
+  changements de plage ; ensuite Home Assistant reprend seul.
 - **Remise en main sûre** : couper la régulation rend le poêle à son thermostat
   Confort (en manuel, un RIKA ne s'arrête jamais tout seul).
 - Configuration dans l'interface, en français, en anglais et en allemand, diagnostics téléchargeables.

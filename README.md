@@ -40,6 +40,10 @@ start/stop cycles and less pellet consumption.
   the next schedule change, after a maximum duration, or when you act in HA.
 - **Modes**: Auto (schedule), Comfort, Eco, Remote work (ends automatically at a
   set time), Away. **Boost** button.
+- **Away return**: set the return date and time before leaving; Away mode ends on its own
+  (back to Auto) and, with the anticipated start, the house is at the comfort setpoint when
+  you arrive. In Away mode a FireNet change (to come home early, for example) keeps priority
+  for **24 h** instead of 3 h, across schedule changes; then Home Assistant takes over again.
 - **Safe hand-back**: disabling the regulation puts the stove back in its own
   Comfort thermostat (in manual mode a RIKA never stops by itself).
 - Configured from the UI, in English, French and German, diagnostics download.
