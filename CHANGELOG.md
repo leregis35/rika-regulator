@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.7
+## 0.4.2
 - **Away return** date and time: Away mode ends on its own (back to Auto). With the
   anticipated start enabled, it ends early enough for the house to be at the comfort
   setpoint on arrival.
