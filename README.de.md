@@ -111,7 +111,7 @@ Die gesamte Leistungskurve wird auf der Geräteseite im Bereich Konfiguration ei
 |---|---|
 | Maximale / minimale Leistung | 80 % / 50 % |
 | Trägheitsvorhersage | 30 min |
-| Modulationsband | 1,0 °C |
+| Modulationsband | 1,0 °C (mit gelerntem vorzeitigem Stopp wird die Mindestleistung 0,1 °C vor dem Stopppunkt erreicht) |
 | Hysterese | 0,5 °C |
 | Minimale Heiz- / Pausendauer | 30 min / 15 min |
 | Startleistung / Dauer | 100 % / 5 min |

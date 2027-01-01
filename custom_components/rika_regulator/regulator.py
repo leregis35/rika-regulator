@@ -652,9 +652,6 @@ class RikaRegulator:
                 self.predicted = round(
                     logic.predicted_temperature(temp, self.rate, self.settings), 2
                 )
-                self.calculated_power = logic.compute_power(
-                    temp, self.setpoint, self.rate, self.settings, self.boost
-                )
 
             self.learned_stop_rise = logic.estimate_stop_rise(
                 self.stop_samples, self.outdoor_temp
@@ -664,6 +661,15 @@ class RikaRegulator:
                 if self.learned_stop_enabled
                 else 0.0
             )
+            if temp is not None:
+                self.calculated_power = logic.compute_power(
+                    temp,
+                    self.setpoint,
+                    self.rate,
+                    self.settings,
+                    self.boost,
+                    self.applied_stop_offset,
+                )
             if self.enabled and self.pilot and not self.firenet:
                 decision = logic.decide(
                     replace(self._inputs(now), stop_offset=self.applied_stop_offset),

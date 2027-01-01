@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.3
+- Power curve follows the learned early stop: when the stove stops before the high
+  threshold, the modulation band shifts so that the power is back at its minimum 0.1 °C
+  before the stop point (e.g. 50 % at 21.0 °C for a stop at 21.1 °C), instead of stopping
+  at 60-65 %.
+
 ## 0.4.2
 - **Away return** date and time: Away mode ends on its own (back to Auto). With the
   anticipated start enabled, it ends early enough for the house to be at the comfort

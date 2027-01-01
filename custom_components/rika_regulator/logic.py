@@ -160,21 +160,28 @@ def predicted_temperature(room_temp: float, rate: float, settings: Settings) -> 
     return room_temp + rate * settings.anticipation_min / 60
 
 
+#: The power reaches power_min this far below the learned early stop point.
+STOP_POWER_MARGIN = 0.1
+
+
 def compute_power(
     room_temp: float,
     setpoint: float,
     rate: float,
     settings: Settings,
     boost: bool = False,
+    stop_offset: float = 0.0,
 ) -> int:
     """Heating power for the current situation.
 
     * predicted gap >= relaunch_gap: relaunch_power (e.g. in the morning)
     * predicted gap from relaunch_gap - 0.5 °C: ramp from power_max to
       relaunch_power
-    * otherwise: linear between power_max and power_min on a band
-      centred on the setpoint (max at setpoint - band/2, min at
-      setpoint + band/2), using the predicted temperature.
+    * otherwise: linear between power_max and power_min over the band,
+      using the predicted temperature. The band ends (power_min) at
+      setpoint + band/2, or STOP_POWER_MARGIN below the learned early stop
+      point when that comes first, so the stove is back at minimum power
+      before it stops.
     """
     if boost:
         return 100
@@ -183,15 +190,20 @@ def compute_power(
     band = max(settings.band, 0.1)
     predicted = predicted_temperature(room_temp, rate, settings)
     gap = setpoint - predicted
+    end = setpoint + band / 2
+    if stop_offset > 0:
+        stop_at = setpoint + settings.hysteresis - stop_offset
+        end = min(end, stop_at - STOP_POWER_MARGIN)
+    start = end - band
     relaunch = max(clamp(settings.relaunch_power, POWER_FLOOR, 100), p_max)
     full_gap = max(settings.relaunch_gap, RELAUNCH_RAMP_WIDTH)
     ramp_gap = full_gap - RELAUNCH_RAMP_WIDTH
     if gap >= full_gap:
         power = relaunch
-    elif gap > ramp_gap and gap > band / 2:
+    elif gap > ramp_gap and predicted < start:
         power = p_max + (relaunch - p_max) * (gap - ramp_gap) / RELAUNCH_RAMP_WIDTH
     else:
-        ratio = clamp((setpoint + band / 2 - predicted) / band, 0, 1)
+        ratio = clamp((end - predicted) / band, 0, 1)
         power = p_min + (p_max - p_min) * ratio
     return round_power(power)
 
@@ -342,7 +354,9 @@ def _decide(inputs: Inputs, memory: Memory, settings: Settings) -> Decision:
 
     # 5. Modulation while running.
     if expected == MODE_HEAT and status in RUNNING_STATES:
-        target = compute_power(t, inputs.setpoint, inputs.rate, settings, inputs.boost)
+        target = compute_power(
+            t, inputs.setpoint, inputs.rate, settings, inputs.boost, inputs.stop_offset
+        )
         if (
             now - memory.running_since >= settings.startup_min * 60
             and (now - memory.last_power_command >= MODULATION_INTERVAL_S or inputs.boost)

@@ -541,3 +541,23 @@ def test_week_from_ha_schedule_rejects_garbage():
 
     with pytest.raises(ValueError):
         week_from_ha_schedule({"monday": [{"from": "x"}]})
+
+
+def test_power_band_follows_learned_early_stop():
+    """Early stop at 21.1 °C (high 21.5 - learned 0.4): the power is back at
+    its minimum at 21.0 °C instead of 21.5 °C, so it is not still at 60 % when
+    the stove stops."""
+    expected = {19.5: 100, 20.0: 80, 20.5: 65, 20.8: 55, 21.0: 50, 21.1: 50}
+    for temp, power in expected.items():
+        assert compute_power(temp, 21.0, 0, S, stop_offset=0.4) == power, temp
+    # Without learned early stop nothing changes.
+    assert compute_power(21.0, 21.0, 0, S, stop_offset=0.0) == 65
+    # Small offset: stop at 21.4, minimum power at 21.3.
+    assert compute_power(21.3, 21.0, 0, S, stop_offset=0.1) == 50
+    assert compute_power(21.0, 21.0, 0, S, stop_offset=0.1) == 60
+
+
+def test_modulation_uses_the_stop_offset():
+    d = decide(inputs(room_temp=21.0, power=65, stop_offset=0.4, now=NOW), memory(expected_power=65), S)
+    assert d.reason == "modulation"
+    assert d.commands == [(CMD_POWER, 50)]

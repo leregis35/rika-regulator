@@ -153,7 +153,7 @@ even before you enable it.
 | `number` Comfort / Eco / Remote work / Away setpoint | Setpoints of each mode |
 | `number` Maximum / Minimum power | Modulation range (default 80 % / 50 %) |
 | `number` Inertia anticipation | Prediction horizon (default 30 min) |
-| `number` Modulation band | Width of the band centred on the setpoint (default 1.0 °C) |
+| `number` Modulation band | Width of the band centred on the setpoint (default 1.0 °C); with the learned early stop it ends 0.1 °C before the stop point |
 | `number` Hysteresis | Start at setpoint − h, stop at setpoint + h (default 0.5 °C) |
 | `number` Minimum run / off time | Default 30 min / 15 min |
 | `number` Startup power / duration | Power right after ignition and how long it is kept (default 100 % / 5 min) |

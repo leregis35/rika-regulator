@@ -115,7 +115,7 @@ Toute la courbe de puissance se règle depuis la page de l'appareil, partie Conf
 |---|---|
 | Puissance maximale / minimale | 80 % / 50 % |
 | Anticipation de l'inertie | 30 min |
-| Bande de modulation | 1,0 °C |
+| Bande de modulation | 1,0 °C (avec l'arrêt anticipé appris, la puissance mini est atteinte 0,1 °C avant le point d'arrêt) |
 | Hystérésis | 0,5 °C |
 | Durée minimale de chauffe / d'arrêt | 30 min / 15 min |
 | Puissance au démarrage / durée | 100 % / 5 min |
